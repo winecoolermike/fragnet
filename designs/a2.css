@@ -203,4 +203,5 @@ body{font-size:15px;line-height:1.55}
   .tbl.cs-more td,.tbl.val-more td,.tbl.cs-more thead th,.tbl.val-more thead th{padding-left:4px;padding-right:4px}
   .tbl.cs-more td.rk,.tbl.val-more td.rk,.tbl.cs-more thead th.first,.tbl.val-more thead th.first{width:32px;min-width:0;padding-left:2px;padding-right:2px}
   .tbl.cs-more td.rk span,.tbl.val-more td.rk span{min-width:22px;padding:2px 3px}
+  .tbl.pstats td,.tbl.pstats thead th{padding-left:3px!important;padding-right:3px!important}   /* player-page stat tables fit a phone */
 }
