@@ -1285,7 +1285,7 @@ def vlr_event_stats(ev):
             rows.append({"name": norm(nm.get_text(" ", strip=True)), "pid": pid.group(1) if pid else None,
                          "tag": norm(tag.get_text(" ", strip=True)) if tag else "", "cc": cc.upper()[:2],
                          "agents": agents[:3], "maps": as_int(col("maps")), "rnd": rnd,
-                         "rating": as_float(col("rating2")), "acs": as_float(col("acs")), "kd": as_float(col("kd")),
+                         "rating": as_float(col("rating2") or col("rating")), "acs": as_float(col("acs")), "kd": as_float(col("kd")),
                          "kast": as_float(col("kast").rstrip("%")), "adr": as_float(col("adr")),
                          "hs": as_float(col("hsp").rstrip("%")), "k": as_int(col("k")), "d": as_int(col("d")),
                          "a": as_int(col("a"))})
@@ -1410,7 +1410,8 @@ def fetch_vlr_depth(out, prev):
         eid = (re.search(r"/event/(\d+)/", ev.get("url") or "") or [None, None])[1]
         if not eid:
             continue
-        if ev.get("cached") and prev_rows.get(eid):
+        # rows saved while vlr.gg's rating column was unread (rating 0 with KAST > 0) are read again once
+        if ev.get("cached") and prev_rows.get(eid) and not any(r_.get("kast") and not r_.get("rating") for r_ in prev_rows[eid]):
             rows += prev_rows[eid]
             n_cached += 1
             ev["n_players"] = len(prev_rows[eid])
