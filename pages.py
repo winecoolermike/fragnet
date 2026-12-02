@@ -103,7 +103,7 @@ def table(head, rows, cls="tbl"):
 PLAYER_CARD_MIN_ROUNDS = 50
 PREMIER_BODY = '<div class="infobox"><b>Premier</b> is Riot&rsquo;s official in-game team competition for VALORANT: the amateur and semi-pro ladder below the Challengers leagues. Teams enroll for each Stage, play weekly matches on set evenings, and the best teams in each division qualify for a playoff tournament. The top divisions (Contender and Invite) are the road toward Challengers League.</div><h2 class="subhead">Divisions <small>entry level first</small></h2><div class="rankbox"><table class="tbl kv prem-div"><tbody><tr><th scope="row">Open 1&ndash;5</th><td>Entry level. Win your division&rsquo;s playoff bracket to be promoted next Stage.</td></tr><tr><th scope="row">Intermediate 1&ndash;5</th><td>Promotion by winning the playoff bracket.</td></tr><tr><th scope="row">Advanced 1&ndash;5</th><td>Promotion by winning the playoff bracket.</td></tr><tr><th scope="row">Elite 1&ndash;5</th><td>Highest regular division. Promotion by winning the playoff bracket.</td></tr><tr><th scope="row">Contender</th><td>Special division with its own rules; part of the path to Challengers League.</td></tr><tr><th scope="row">Invite</th><td>Top of Premier; the last step before Challengers League.</td></tr></tbody></table></div><div class="note">A new team gets a provisional division from the Competitive MMR of its top five players; it locks in after the first match of a Stage. Teams are not demoted for results, but roster or skill changes can place them lower next Stage.</div><h2 class="subhead">Zones <small>Americas first</small></h2><div class="rankbox"><table class="tbl kv prem-zone"><tbody><tr><th scope="row">Americas: North America</th><td>US East, US Central and US West zones, named after Riot&rsquo;s North American server areas. Some zones have more than one server pod (for example Central vs. Texas); you&rsquo;re recommended the pods with the lowest latency.</td></tr><tr><th scope="row">Americas: Latin America and Brazil</th><td>Their own zones.</td></tr><tr><th scope="row">EMEA</th><td>Europe, the Middle East and Africa zones.</td></tr><tr><th scope="row">Pacific</th><td>Asia-Pacific zones.</td></tr></tbody></table></div><div class="note">The team owner picks a zone when enrolling each Stage. Weekly matches are usually around 7&ndash;9 pm local time for the zone. The exact zone list is shown in the game at enrollment and can change between Stages.</div><h2 class="subhead">Premier Score and standings</h2><div class="rankbox"><table class="tbl kv"><tbody><tr><th scope="row">Premier Score</th><td>100 points for a weekly match win, 25 for a loss; tournament matches give no points. In Open through Elite, the score decides who qualifies for playoffs.</td></tr><tr><th scope="row">Ties</th><td>Playoff result first, then Premier Score, then total matches played, then round differential.</td></tr><tr><th scope="row">Where standings live</th><td>Only in the VALORANT game client: <b>Premier &rsaquo; Standings</b>. You can switch zones and divisions there with the drop-down menus.</td></tr></tbody></table></div><div class="empty">Esports Scoreboard doesn&rsquo;t show Premier standings or results: Riot doesn&rsquo;t publish them through a public data feed, and we don&rsquo;t copy them from other sites. Check your Team Hub in the game for live standings.</div><h2 class="subhead">Official Riot pages</h2>'
 PREMIER_LINKS = [('https://playvalorant.com/en-us/news/game-updates/premier-launch-faq/', 'Premier launch FAQ (playvalorant.com)'), ('https://support-valorant.riotgames.com/hc/en-us/articles/42083133112339-Premier-Divisions', 'Premier Divisions (Riot Support)'), ('https://support-valorant.riotgames.com/hc/en-us/articles/42089892246035-Premier-Team-Hub-Score', 'Premier Team Hub & Score (Riot Support)')]
-SECTION_NAMES = {"predictions": "Predictions", "cs2": "CS2", "valorant": "Valorant", "wow": "WoW Retail", "wow-forever": "WoW Forever", "news": "News",
+SECTION_NAMES = {"predictions": "Predictions", "cs2": "CS2", "valorant": "Valorant", "news": "News",
                  "roundup": "Weekly Roundups", "forums": "Forums", "about": "About", "search": "Search", "recruiting": "Recruiting"}
 
 
@@ -590,20 +590,11 @@ class Site:
     def vplink(self, name):
         return ilink("player/val/" + str(name), name) if SAFE_SEG.match(str(name or "")) else e(name)
 
-    # ------------------------------------------------------------- WoW + news
+    # ------------------------------------------------------------- news
     def build_rest(self):
-        wow = self.d.get("wow") or {}
-        raid = (wow.get("raid") or {}).get("name") or "Mythic raid"
-        for rg in ("us", "eu"):
-            rows = [f'<tr><td class="rk"><span>{e(g.get("rank"))}</span></td><td class="team">{e(g.get("guild"))}</td><td class="hide-sm">{e(g.get("realm"))}</td><td>{e(g.get("progress"))}</td></tr>' for g in (wow.get("rankings") or {}).get(rg) or []]
-            if rows:
-                top = ((wow.get("rankings") or {}).get(rg) or [{}])[0]
-                self.add("wow/" + rg, f"WoW {rg.upper()} Mythic Rankings :: {raid}", f"World of Warcraft {rg.upper()} Mythic raid race in {raid}: #1 {top.get('guild')} ({top.get('progress')}). Top {len(rows)} guilds from Raider.IO.",
-                         std(f"WoW :: {rg.upper()} Mythic Rankings", e(raid), table(['<th class="first c">#</th>', "<th>Guild</th>", '<th class="hide-sm">Realm</th>', "<th>Progress</th>"], rows)
-                             + f'<div class="note">{ext(pr.rio_page(wow.get("raid"), rg), "Full rankings on Raider.IO")}</div>'))
         news = sorted((self.d.get("news") or {}).get("items") or [], key=lambda n: n.get("date") or "", reverse=True)[:40]
         if news:
-            self.add("news", "Esports News :: Esports Scoreboard", f"Latest esports headlines (CS2, Valorant, WoW) from {', '.join(sorted({str(n.get('source')) for n in news})[:5])}.",
+            self.add("news", "Esports News :: Esports Scoreboard", f"Latest esports headlines (CS2, Valorant) from {', '.join(sorted({str(n.get('source')) for n in news})[:5])}.",
                      std("Esports Scoreboard News Wire", f"{len(news)} headlines", '<div class="newsbox">' + "".join(f'<div class="item">{ext(n.get("url"), n.get("title"))}<span class="src">({e(n.get("source"))})</span></div>' for n in news) + "</div>"))
 
         # audit B5: natural section URLs get real pages (the SPA takes over with JS)
@@ -616,35 +607,16 @@ class Site:
                  std("Forums", "coming soon", '<div class="infobox">Forums are coming soon.</div>'))
         self.add("recruiting", "LFP / LFT recruiting board :: Esports Scoreboard", "Amateur and semi-pro teams looking for players and players looking for teams, reviewed before posting.",
                  std("LFP / LFT Recruiting Board", "reviewed posts", '<div class="infobox">Teams looking for players and players looking for teams. Posts are reviewed before they appear. Enable JavaScript to see the board and the post forms.</div>'))
-        self.add("wow", "World of Warcraft Mythic Raid Race :: Esports Scoreboard", f"World of Warcraft Mythic raid race in {raid}: US and EU guild rankings from Raider.IO.",
-                 std("World of Warcraft :: Mythic Raid Race", e(raid), f'<div class="infobox">{ilink("wow/us", "US rankings")} &middot; {ilink("wow/eu", "EU rankings")}</div>'))
-        all_news = sorted((self.d.get("news") or {}).get("items") or [], key=lambda n: n.get("date") or "", reverse=True)
-        wf_news = [n for n in all_news if str(n.get("tag") or "").upper() == "WOW"
-                   and re.search(r"\bforever\b", f"{n.get('title') or ''} {n.get('url') or ''}", re.I)]
-        wf_links = (ext("https://worldofwarcraft.blizzard.com/en-us/forever", "Official Forever page").replace("<a ", '<a class="feat-wf-btn" ')
-                    + ext("https://us.forums.blizzard.com/en/wow/t/2360696", "Beta development notes").replace("<a ", '<a class="feat-wf-btn alt" '))
-        wf_head = ('<div class="newsbox">' + "".join(
-            f'<div class="item">{ext(n.get("url"), n.get("title"))}<span class="src">({e(n.get("source"))})</span></div>'
-            for n in wf_news[:15]) + "</div>") if wf_news else '<div class="empty">No WoW Forever headlines in the current news feed.</div>'
-        self.add("wow-forever", "World of Warcraft: Forever :: Esports Scoreboard",
-                 "World of Warcraft: Forever, Blizzard's reimagined Azeroth. Separate from Retail Mythic rankings and not WoW Classic. Official links and headlines.",
-                 std("World of Warcraft: Forever", "separate from Retail",
-                     '<div class="infobox">Blizzard&rsquo;s reimagined Azeroth &mdash; an ever-expanding adventure where the journey is the destination. This page is separate from Retail Mythic rankings and is not WoW Classic.</div>'
-                     f'<div class="feat-wf-links">{wf_links}</div>'
-                     '<h2 class="subhead">Standings</h2>'
-                     '<div class="empty wf-stand">Standings are not available yet. There is no public live-data source for WoW Forever guild or raid standings here. When one is published, it will appear on this page.</div>'
-                     '<div class="note">Retail Mythic raid rankings stay on the ' + ilink("wow", "WoW Retail") + ' page.</div>'
-                     '<h2 class="subhead">Headlines</h2>' + wf_head))
-        self.add("about", "About :: Esports Scoreboard", "About Esports Scoreboard, an independent fan-made tracker for amateur and semi-pro CS2 leagues, Valorant, WoW Retail and WoW Forever, and esports news.",
+        self.add("about", "About :: Esports Scoreboard", "About Esports Scoreboard, an independent fan-made tracker for amateur and semi-pro CS2 leagues, Valorant and esports news.",
                  std("About Esports Scoreboard", "independent fan project",
-                     '<div class="infobox">Esports Scoreboard is an independent, fan-made tracker for amateur and semi-pro esports: Counter-Strike 2 amateur and semi-pro leagues, Valorant, the World of Warcraft Retail Mythic raid race, World of Warcraft: Forever, and esports headlines.</div>'
+                     '<div class="infobox">Esports Scoreboard is an independent, fan-made tracker for amateur and semi-pro esports: Counter-Strike 2 amateur and semi-pro leagues, Valorant, and esports headlines.</div>'
                      '<h2 class="subhead">Updates and times</h2>'
                      '<div class="about-p">The site is updated every 30 minutes. All dates and times on Esports Scoreboard are shown in Pacific Time (PT: PDT in summer, PST in winter).</div>'
                      '<h2 class="subhead">Forums</h2>'
                      '<div class="about-p">Forums are coming soon. Posting opens once shared accounts and moderation are in place.</div>'
-                     '<div class="about-p disclaimer">Esports Scoreboard is an independent fan project. It is not affiliated with, endorsed by, or sponsored by any game publisher, league operator, or other company whose names or trademarks appear on the site. Counter-Strike, Valorant, World of Warcraft and all other trademarks, game names and logos belong to their respective owners.</div>'))
-        self.add("search", "Search :: Esports Scoreboard", "Search teams, players, guilds and headlines on Esports Scoreboard.",
-                 std("Search", "teams, players, guilds", '<div class="infobox">Search needs JavaScript. Browse: ' + ilink("cs2", "CS2 standings") + " &middot; " + ilink("valorant", "Valorant") + " &middot; " + ilink("wow", "WoW Retail") + " &middot; " + ilink("wow-forever", "WoW Forever") + "</div>"))
+                     '<div class="about-p disclaimer">Esports Scoreboard is an independent fan project. It is not affiliated with, endorsed by, or sponsored by any game publisher, league operator, or other company whose names or trademarks appear on the site. Counter-Strike, Valorant and all other trademarks, game names and logos belong to their respective owners.</div>'))
+        self.add("search", "Search :: Esports Scoreboard", "Search teams, players and headlines on Esports Scoreboard.",
+                 std("Search", "teams, players", '<div class="infobox">Search needs JavaScript. Browse: ' + ilink("cs2", "CS2 standings") + " &middot; " + ilink("valorant", "Valorant") + "</div>"))
 
     # ------------------------------------------------------------- v5.2 weekly roundups (spot.json from spotlight.py)
     def spot_html(self, b, routes):
@@ -664,9 +636,6 @@ class Site:
         st = b.get("streaks") or []
         out.append(('<h2 class="subhead">Hottest streak</h2>' if st else "") + ("".join(f'<div class="spot-line">{lk("team/cs2/" + x["id"], x["name"])}: {x["n"]} wins in a row <span class="dim">{e(x["div"])}</span></div>' for x in st[:3])
                    or ""))
-        w = b.get("wow") or {}
-        out.append(f'<h2 class="subhead">WoW Mythic kills</h2>' + ("".join(f'<div class="spot-line">{ext(g.get("url"), g.get("guild"))} ({e(g.get("region", "").upper())}): {g["kills"]} kill{"s" if g["kills"] != 1 else ""} &middot; {e(", ".join(g.get("bosses") or []))}</div>' for g in w.get("guilds") or [])
-                   or '<div class="empty">No Mythic kills by tracked guilds in this period.</div>'))
         miss = [x for x, have in (("upset of the week", ups), ("hottest 3+ win streak", st)) if not have]
         if miss:
             out.append(f'<div class="note">More spotlights ({", ".join(miss)}) appear here once the week&rsquo;s results produce one.</div>')
@@ -683,14 +652,14 @@ class Site:
             if not re.match(r"^\d{4}-w\d{2}$", str(w.get("id"))):
                 continue
             num_ = int(w["id"][-2:])
-            intro = (f'<div class="infobox">Week {num_}{" (so far)" if w.get("current") else ""}: {w["cs_matches"]} CS2 results tracked ({w["cs_with_scoreboards"]} with scoreboards) '
-                     f'and {(w.get("wow") or {}).get("kills", 0)} WoW Mythic boss kills by tracked guilds. {e(sp.get("upset_rule"))}</div>')
+            intro = (f'<div class="infobox">Week {num_}{" (so far)" if w.get("current") else ""}: {w["cs_matches"]} CS2 results tracked ({w["cs_with_scoreboards"]} with scoreboards). '
+                     f'{e(sp.get("upset_rule"))}</div>')
             self.add("roundup/" + w["id"], f"Weekly Roundup {w['id'].upper()} ({w['label']})",
-                     f"Esports Scoreboard weekly roundup, {w['label']}: upsets, top fraggers per ESEA division, win streaks and WoW Mythic kills, from tracked results.",
+                     f"Esports Scoreboard weekly roundup, {w['label']}: upsets, top fraggers per ESEA division, and win streaks, from tracked results.",
                      std(f"Weekly Roundup :: {e(w['label'])}", "week " + str(num_), intro + self.spot_html(w, routes) + '<div class="crumbs"><a href="roundup/">All roundups</a></div>'))
-            rows.append(f'<tr><td class="team">{ilink("roundup/" + w["id"], w["label"])}</td><td class="n">{w["cs_matches"]}</td><td class="n">{(w.get("wow") or {}).get("kills", 0)}</td></tr>')
-        self.add("roundup", "Weekly Roundups", "Archive of Esports Scoreboard weekly roundups built from tracked ESEA League, Valorant and WoW data.",
-                 std("Weekly Roundups", f"{len(rows)} weeks", table(['<th class="first">Week</th>', '<th class="n">CS2 results</th>', '<th class="n">WoW kills</th>'], rows)))
+            rows.append(f'<tr><td class="team">{ilink("roundup/" + w["id"], w["label"])}</td><td class="n">{w["cs_matches"]}</td></tr>')
+        self.add("roundup", "Weekly Roundups", "Archive of Esports Scoreboard weekly roundups built from tracked ESEA League and Valorant data.",
+                 std("Weekly Roundups", f"{len(rows)} weeks", table(['<th class="first">Week</th>', '<th class="n">CS2 results</th>'], rows)))
 
     def build_v6(self):
         """v6.0-6.4 static snapshots (ranking, top 20, methodology, awards, playoffs) and v6.2 weekly pick cards."""
@@ -905,7 +874,7 @@ def build(dist, site, og_cache, do_og=True):
         if r == "home":
             return f'href="./" data-h="#home"'
         return f'href="{r}/" data-h="#{r}"' if r in have else m.group(0)
-    tpl = re.sub(r'href="#(home|cs2|valorant|wow-forever|wow|news|forums|about|search|recruiting|roundup)"', _nav, tpl)
+    tpl = re.sub(r'href="#(home|cs2|valorant|news|forums|about|search|recruiting|roundup)"', _nav, tpl)
     # share images (teams + matches + site), cached by content hash
     og_url, n_drawn, n_reused = {}, 0, 0
     if do_og:
@@ -923,7 +892,7 @@ def build(dist, site, og_cache, do_og=True):
             new_man = {}
             jobs = dict(s.og_jobs)
             cs = s.d.get("cs") or {}
-            jobs["site"] = ("ESEA · Valorant · WoW", "Standings, results and the Mythic raid race", [("CS2", (cs.get("season") or {}).get("name") or "ESEA"), ("VALORANT", "Tier 2"), ("WOW", ((s.d.get("wow") or {}).get("raid") or {}).get("name", "Mythic")[:14])], (217, 80, 0))
+            jobs["site"] = ("ESEA · Valorant", "Standings, results and match picks", [("CS2", (cs.get("season") or {}).get("name") or "ESEA"), ("VALORANT", "Tier 2")], (217, 80, 0))
             for k, (title, sub, stats, accent) in jobs.items():
                 h = hashlib.sha1(json.dumps([OG_VERSION, SITE_LABEL[0], title, sub, stats, accent], ensure_ascii=False).encode()).hexdigest()[:16]
                 fn = k + ".png"
@@ -983,9 +952,7 @@ def build(dist, site, og_cache, do_og=True):
         va = d.get("valorant") or {}
         hd["valorant"] = {k: v for k, v in va.items() if k not in ("events", "results", "top_players")}
         hd["valorant"].update(events=[{k: v for k, v in ev.items() if not isinstance(v, (list, dict))} for ev in va.get("events") or []], top_players=(va.get("top_players") or [])[:1], results=[])
-        wo = d.get("wow") or {}
-        hd["wow"] = dict(wo, rankings={k: (v or [])[:3] for k, v in (wo.get("rankings") or {}).items()})
-        hd["news"] = dict(d.get("news") or {}, items=[i for t in ("CS", "VAL", "WOW", "ESPORTS") for i in [x for x in ((d.get("news") or {}).get("items") or []) if x.get("tag") == t][:5]])
+        hd["news"] = dict(d.get("news") or {}, items=[i for t in ("CS", "VAL", "ESPORTS") for i in [x for x in ((d.get("news") or {}).get("items") or []) if x.get("tag") == t][:5]])
         hd["partial"] = True
         with open(os.path.join(dist, "home.json"), "w", encoding="utf-8") as fh:
             json.dump(hd, fh, ensure_ascii=False, separators=(",", ":"))
@@ -994,10 +961,10 @@ def build(dist, site, og_cache, do_og=True):
     # audit B5: 404.html with site chrome; known or old paths redirect to the matching hash route
     from urllib.parse import urlparse
     base = urlparse(site).path or "/"
-    nf = tpl.replace("<head>", '<head>\n<script>(function(){var B=' + json.dumps(base) + ',p=location.pathname;if(p.indexOf(B)===0){p=p.slice(B.length).replace(/\\/+$/,"").replace(/\\/index\\.html$/,"");}if(p&&!/\\.(png|js|json|css|svg|xml|txt|webmanifest)$/i.test(p)){location.replace(B+"#"+(/^(home|cs2|valorant|wow-forever|wow|news|forums|roundup|recruiting|about|search|status|team|player|match|guild)(\\/|$)/.test(p)?p:"notfound/"+p));}})();</script>', 1)
+    nf = tpl.replace("<head>", '<head>\n<script>(function(){var B=' + json.dumps(base) + ',p=location.pathname;if(p.indexOf(B)===0){p=p.slice(B.length).replace(/\\/+$/,"").replace(/\\/index\\.html$/,"");}if(p&&!/\\.(png|js|json|css|svg|xml|txt|webmanifest)$/i.test(p)){location.replace(B+"#"+(/^(home|cs2|valorant|news|forums|roundup|recruiting|about|search|status|team|player|match)(\\/|$)/.test(p)?p:"notfound/"+p));}})();</script>', 1)
     nf = nf.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">\n<base href="' + e(base) + '">\n<meta name="robots" content="noindex">', 1)
     nf = re.sub(r"<title>[^<]*</title>", "<title>Page not found :: Esports Scoreboard</title>", nf, count=1)
-    nf = nf.replace('<div id="view" aria-live="polite"></div>', '<div id="view" aria-live="polite"><div class="std"><div class="std-header"><h1>Page not found</h1></div><div class="empty miss">That page doesn&rsquo;t exist. <a href="./">Front page</a> &middot; <a href="cs2/">CS2</a> &middot; <a href="valorant/">Valorant</a> &middot; <a href="wow/">WoW Retail</a> &middot; <a href="wow-forever/">WoW Forever</a></div></div></div>', 1)
+    nf = nf.replace('<div id="view" aria-live="polite"></div>', '<div id="view" aria-live="polite"><div class="std"><div class="std-header"><h1>Page not found</h1></div><div class="empty miss">That page doesn&rsquo;t exist. <a href="./">Front page</a> &middot; <a href="cs2/">CS2</a> &middot; <a href="valorant/">Valorant</a></div></div></div>', 1)
     with open(os.path.join(dist, "404.html"), "w", encoding="utf-8") as fh:
         fh.write(nf)
     # sitemap + robots

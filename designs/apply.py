@@ -104,7 +104,7 @@ def apply(dist, design=None):
     html = html.replace("</body>", '<script src="design.js?v=' + d + '1" defer></script>\n</body>', 1)
     html = re.sub(r'\s*<div class="foot-note foot-ql">Sources:.*?</div>', "", html, count=1, flags=re.S)
     html = re.sub(r'<div class="foot-note disclaimer-line">.*?</div>', FOOT_DISCLAIMER, html, count=1, flags=re.S)
-    html = re.sub(r"&middot; data: FACEIT, vlr\.gg, Raider\.IO and the linked news sites &middot; every team, player and guild page links to its source ", "", html, count=1)
+    html = re.sub(r"&middot; data: FACEIT, vlr\.gg and the linked news sites &middot; every team and player page links to its source ", "", html, count=1)
     with open(ip, "w", encoding="utf-8") as fh:
         fh.write(html)
     if d == "a2":

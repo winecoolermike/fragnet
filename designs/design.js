@@ -9,7 +9,6 @@
     if (!h) { var m = document.querySelector('meta[name="fragnet-route"]'); h = m ? m.getAttribute("content") || "" : ""; }
     var t = (h.split("/")[0] || "home").toLowerCase();
     if (t === "team" || t === "player" || t === "match") { var p = h.split("/")[1]; t = p === "val" ? "valorant" : "cs2"; }
-    if (t === "guild") t = "wow";
     return t;
   }
   var TABS = [["home", "Home", "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"],
@@ -17,7 +16,7 @@
               ["predictions", "Picks", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l4 2"],
               ["search", "Search", "M10.5 4a6.5 6.5 0 1 0 4.1 11.5l4.7 4.7 1.4-1.4-4.7-4.7A6.5 6.5 0 0 0 10.5 4z"],
               ["more", "More", "M4 7h16M4 12h16M4 17h16"]];
-  var MORE = [["valorant", "Valorant"], ["wow", "WoW Retail"], ["wow-forever", "WoW Forever"], ["news", "News"],
+  var MORE = [["valorant", "Valorant"], ["news", "News"],
               ["roundup", "Weekly roundups"], ["forums", "Forums"], ["about", "About"]];
   var bar, sheet;
   function build() {
@@ -94,10 +93,10 @@
       '<p class="dz-empty-a"><a href="#cs2/results">Latest NA results &raquo;</a> <a href="#cs2/na-main">NA standings &raquo;</a></p></div></div>';
   }
   /* a2: last safety net for source names in text written by build-time files (rank.js, spot.js); news headlines are left alone */
-  var SRC_RX = [[/FACEIT (?=(?:match )?(?:stats|scoreboards)\b)/g, ""], [/ (?:on|from|by) (?:FACEIT|vlr\.gg|Raider\.IO)\b/g, ""], [/\s*\((?:FACEIT|vlr\.gg|Raider\.IO)[^)]*\)/g, ""]];
+  var SRC_RX = [[/FACEIT (?=(?:match )?(?:stats|scoreboards)\b)/g, ""], [/ (?:on|from|by) (?:FACEIT|vlr\.gg)\b/g, ""], [/\s*\((?:FACEIT|vlr\.gg)[^)]*\)/g, ""]];
   function scrub(v) {
     var w = document.createTreeWalker(v, NodeFilter.SHOW_TEXT, { acceptNode: function (n) {
-      return n.parentNode.closest(".listbox, .newsbox, #home-news") || !/FACEIT|vlr\.gg|Raider\.IO/.test(n.nodeValue) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } });
+      return n.parentNode.closest(".listbox, .newsbox, #home-news") || !/FACEIT|vlr\.gg/.test(n.nodeValue) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } });
     var list = [], n; while ((n = w.nextNode())) list.push(n);
     list.forEach(function (t) { var x = t.nodeValue; SRC_RX.forEach(function (r) { x = x.replace(r[0], r[1]); }); if (x !== t.nodeValue) t.nodeValue = x; });
   }

@@ -10,14 +10,14 @@
 /* v4.2 theme before first paint: saved choice, else the system setting */try{var t=localStorage.getItem("esb-theme");if(t!=="night"&&t!=="classic")t=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"night":"classic";document.documentElement.setAttribute("data-theme",t)}catch(e){document.documentElement.setAttribute("data-theme","classic")}
 try{if(!location.hash||/^#(home)?$/.test(location.hash))document.documentElement.className+=" on-home"}catch(e){}</script>
 <title>Esports Scoreboard :: Esports League Tracker</title>
-<meta name="description" content="Esports Scoreboard: a retro esports league tracker with ESEA League (CS2) standings and match results, Valorant Challengers and Game Changers results, WoW Mythic raid rankings and esports news, all from public sources.">
+<meta name="description" content="Esports Scoreboard: a retro esports league tracker with ESEA League (CS2) standings and match results, Valorant Challengers and Game Changers results and esports news, all from public sources.">
 <meta name="theme-color" content="#0B0D10">
 <meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Esports Scoreboard">
 <meta property="og:url" content="https://esportsscoreboard.com/">
 <meta property="og:title" content="Esports Scoreboard :: Esports League Tracker">
-<meta property="og:description" content="ESEA League standings, Valorant tier-2 results, WoW Mythic raid race and esports news in a 2007-portal style. Public data only.">
+<meta property="og:description" content="ESEA League standings, Valorant tier-2 results and esports news in a 2007-portal style. Public data only.">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css?v=r11201215">
@@ -35,8 +35,6 @@ if (/^#(?!home$)./.test(location.hash)) document.documentElement.className += " 
       <li><a href="#home"><span class="bullet">&raquo;</span> Home</a></li>
       <li><a href="#cs2"><span class="bullet">&raquo;</span> CS2</a></li>
       <li><a href="#valorant"><span class="bullet">&raquo;</span> Valorant</a></li>
-      <li><a href="#wow"><span class="bullet">&raquo;</span> WoW</a></li>
-      <li><a href="#wow-forever"><span class="bullet">&raquo;</span> WoW Forever</a></li>
       <li><a href="#news"><span class="bullet">&raquo;</span> News</a></li>
       <li><a href="#forums"><span class="bullet">&raquo;</span> Forums</a></li>
       <li><a href="#search"><span class="bullet">&raquo;</span> Search</a></li>
@@ -54,7 +52,7 @@ if (/^#(?!home$)./.test(location.hash)) document.documentElement.className += " 
     <form id="hsearch" role="search" class="searchbox">
       <div class="sb-label">SEARCH SCOREBOARD</div>
       <div class="sb-row">
-        <input id="q" type="search" placeholder="team, player, guild" autocomplete="off" maxlength="100" aria-label="Search Esports Scoreboard">
+        <input id="q" type="search" placeholder="team, player" autocomplete="off" maxlength="100" aria-label="Search Esports Scoreboard">
         <button type="submit">GO</button>
       </div>
       <div class="sb-upd" id="hdr-upd">data: loading&hellip;</div>
@@ -69,8 +67,6 @@ if (/^#(?!home$)./.test(location.hash)) document.documentElement.className += " 
       <li><a href="#cs2" data-nav="cs2"><span class="bullet">&bull;</span> <span class="lg">Counter-Strike 2</span><span class="sh">CS2</span></a></li>
       <li><a href="#predictions" data-nav="predictions"><span class="bullet">&bull;</span> Predictions</a></li>
       <li><a href="#valorant" data-nav="valorant"><span class="bullet">&bull;</span> Valorant</a></li>
-      <li><a href="#wow" data-nav="wow"><span class="bullet">&bull;</span> <span class="lg">WoW Retail</span><span class="sh">WoW</span></a></li>
-      <li><a href="#wow-forever" data-nav="wow-forever"><span class="bullet">&bull;</span> <span class="lg">WoW Forever</span><span class="sh">Forever</span></a></li>
       <li><a href="#news" data-nav="news"><span class="bullet">&bull;</span> News</a></li>
       <li><a href="#forums" data-nav="forums"><span class="bullet">&bull;</span> Forums</a></li>
       <li><a href="#about" data-nav="about"><span class="bullet">&bull;</span> About</a></li>
@@ -128,18 +124,16 @@ if (/^#(?!home$)./.test(location.hash)) document.documentElement.className += " 
       <a href="https://www.faceit.com/en/cs2/league/ESEA%20League/a14b8616-45b9-4581-8637-4dfd0b5f6af8" target="_blank" rel="noopener">FACEIT ESEA League</a> &middot;
       <a href="https://www.vlr.gg/events" target="_blank" rel="noopener">vlr.gg events</a> &middot;
       <a href="https://www.vlr.gg/matches/results" target="_blank" rel="noopener">vlr.gg results</a> &middot;
-      <a id="ql-rio" href="https://raider.io/" target="_blank" rel="noopener">Raider.IO rankings</a> &middot;
-      <a href="https://www.wowhead.com/news" target="_blank" rel="noopener">Wowhead news</a> &middot;
       <a href="https://www.dexerto.com/esports/" target="_blank" rel="noopener">Dexerto esports</a> &middot;
       <a href="https://esportsinsider.com/" target="_blank" rel="noopener">Esports Insider</a>
     </div>
-    <div class="foot-note disclaimer-line">Independent fan project &middot; not affiliated with or endorsed by FACEIT, ESEA, Valve, Riot Games, Blizzard, Raider.IO, vlr.gg or the news sites &middot; all trademarks belong to their owners &middot; headlines link to the original articles<span class="js-only"> &middot; <a href="#about">About Esports Scoreboard</a></span></div>
-    <div class="foot-note">Esports Scoreboard v5.19 &middot; data: FACEIT, vlr.gg, Raider.IO and the linked news sites &middot; every team, player and guild page links to its source &middot; times in Pacific Time<span class="js-only"> &middot; <span id="foot-fetched"></span></span></div>
+    <div class="foot-note disclaimer-line">Independent fan project &middot; not affiliated with or endorsed by FACEIT, ESEA, Valve, Riot Games, vlr.gg or the news sites &middot; all trademarks belong to their owners &middot; headlines link to the original articles<span class="js-only"> &middot; <a href="#about">About Esports Scoreboard</a></span></div>
+    <div class="foot-note">Esports Scoreboard v5.19 &middot; data: FACEIT, vlr.gg and the linked news sites &middot; every team and player page links to its source &middot; times in Pacific Time<span class="js-only"> &middot; <span id="foot-fetched"></span></span></div>
   </div>
 </div>
 <template id="about-tpl">
 <div class="std"><div class="std-header"><h2>About Esports Scoreboard</h2><span class="meta">independent fan project</span></div>
-<div class="infobox about-intro"><b>Esports Scoreboard</b> is an independent, fan-made tracker for <b>amateur and semi-pro esports</b>: Counter-Strike 2 amateur and semi-pro leagues, Valorant, the World of Warcraft Retail Mythic raid race, World of Warcraft: Forever, and esports headlines.</div></div>
+<div class="infobox about-intro"><b>Esports Scoreboard</b> is an independent, fan-made tracker for <b>amateur and semi-pro esports</b>: Counter-Strike 2 amateur and semi-pro leagues, Valorant, and esports headlines.</div></div>
 
 <h2 class="subhead">Updates and times</h2>
 <div class="about-p">The site is updated every 30 minutes. All dates and times on Esports Scoreboard are shown in <b>Pacific Time</b> (PT: PDT in summer, PST in winter). {{fetched}}</div>
@@ -148,7 +142,7 @@ if (/^#(?!home$)./.test(location.hash)) document.documentElement.className += " 
 <div class="about-p">Forums are coming soon. Posting opens once shared accounts and moderation are in place.</div>
 
 <h2 class="subhead">Disclaimer</h2>
-<div class="about-p disclaimer">Esports Scoreboard is an independent fan project. It is <b>not affiliated with, endorsed by, or sponsored by</b> any game publisher, league operator, or other company whose names or trademarks appear on the site. Counter-Strike, Valorant, World of Warcraft and all other trademarks, game names and logos belong to their respective owners.</div>
+<div class="about-p disclaimer">Esports Scoreboard is an independent fan project. It is <b>not affiliated with, endorsed by, or sponsored by</b> any game publisher, league operator, or other company whose names or trademarks appear on the site. Counter-Strike, Valorant and all other trademarks, game names and logos belong to their respective owners.</div>
 </template>
 <noscript><div class="noscript-note">Static snapshot of the front page &middot; enable JavaScript for every division, team and player pages, scoreboards and search.</div></noscript>
 <script src="app.js?v=r11201215"></script>

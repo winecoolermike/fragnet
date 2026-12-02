@@ -13,12 +13,10 @@ like a classic mid-2000s esports portal:
 - **Valorant**: Challengers / VCL and Game Changers calendar, final standings for the latest
   event in each circuit, tier-2 match results and upcoming matches, player stats (rating, ACS,
   K/D, KAST, ADR, HS%, agents), top players, player pages and team rosters.
-- **World of Warcraft**: Mythic raid progression rankings (top 50, US and EU).
 - **News**: esports headlines that link to the original articles.
 
-Every team, player and guild name opens a detail page (CS2 team with standings and
-registered roster and recent / upcoming matches, CS2 player season stats and recent matches, Valorant team placings and results, WoW guild
-progress with first Mythic kill dates), each linking back to its source.
+Every team and player name opens a detail page (CS2 team with standings and
+registered roster and recent / upcoming matches, CS2 player season stats and recent matches, Valorant team placings and results), each linking back to its source.
 
 It shows only data from public web pages, open endpoints and the official FACEIT Data API. Nothing is invented:
 if something isn't available yet the page says so in plain words, and if an update fails
@@ -34,8 +32,7 @@ shown in Pacific Time. Forums are read-only for now.
 | [FACEIT - ESEA League](https://www.faceit.com/en/cs2/league/ESEA%20League/a14b8616-45b9-4581-8637-4dfd0b5f6af8) public pages | season info, standings, league rosters, player stats |
 | [FACEIT Data API](https://docs.faceit.com/docs/data-api/data/) (official, API key) | ESEA match results, upcoming matches, per-map scoreboards |
 | [vlr.gg](https://www.vlr.gg/) | Valorant tier-2 events, standings, results, news (RSS) |
-| [Raider.IO](https://raider.io/) public API | Mythic raid rankings and boss kill dates |
-| [Wowhead](https://www.wowhead.com/news), [Dexerto](https://www.dexerto.com/esports/), [Esports Insider](https://esportsinsider.com/) | headlines (RSS) |
+| [Dexerto](https://www.dexerto.com/esports/), [Esports Insider](https://esportsinsider.com/) | headlines (RSS) |
 
 Requests are rate-limited (at least 1.2 s apart per host; 0.5 s for the FACEIT Data API, well under its
 limit) and use an identifying User-Agent.
@@ -93,8 +90,8 @@ turn it off again.
 ## Disclaimer
 
 Esports Scoreboard is an independent fan project. It is not affiliated with, endorsed by, or
-sponsored by FACEIT, ESEA, Valve, Riot Games, Blizzard Entertainment, Raider.IO, vlr.gg
-or any of the news sites listed above. Counter-Strike, Valorant, World of Warcraft and
+sponsored by FACEIT, ESEA, Valve, Riot Games, vlr.gg
+or any of the news sites listed above. Counter-Strike, Valorant and
 all other trademarks belong to their respective owners. Fonts: see `fonts/README.txt`
 and the licence files in `fonts/`.
 

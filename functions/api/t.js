@@ -6,7 +6,7 @@
    configured on the Pages project the function accepts the beacon and stores nothing. Always answers 204. */
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|pagespeed|curl|wget|python|httpclient|axios|node-fetch|undici|go-http|okhttp|java\/|libwww|facebookexternalhit|embedly|monitor|uptime|pingdom|scan|fetch|archiver|validator/i;
 const ROUTE = /^[a-z0-9][a-z0-9._~%\/-]{0,119}$/i;
-const SECTIONS = ["home", "cs2", "valorant", "wow", "wow-forever", "news", "team", "player", "match", "guild", "roundup", "search", "forums", "about", "recruiting", "status"];
+const SECTIONS = ["home", "cs2", "valorant", "news", "team", "player", "match", "roundup", "search", "forums", "about", "recruiting", "status"];
 
 function done() { return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } }); }
 

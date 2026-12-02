@@ -61,7 +61,7 @@
 .sectabs{border-bottom:1px solid var(--dz-ink)}
 .sectabs a{font:600 13px/44px var(--dz-body);letter-spacing:.1em;text-transform:uppercase}
 .sectabs a.on{border-bottom-color:var(--dz-accent);color:var(--dz-accent)}
-.toolbar a,.navbar a,.day-strip .day,.pin,.pick-tab,.pred-jump a,.tb-fold summary,.pager a,.pager span.act,.feat-wf-btn,.gbtn{border-radius:2px}
+.toolbar a,.navbar a,.day-strip .day,.pin,.pick-tab,.pred-jump a,.tb-fold summary,.pager a,.pager span.act,.gbtn{border-radius:2px}
 .toolbar a.on,.navbar a.on,.day-strip .day.on,.pin.on,.pick-tab.on,.pager span.act{background:var(--dz-ink);color:var(--dz-bg);border-color:var(--dz-ink)}
 .tile{border:0;border-top:2px solid var(--dz-ink);border-radius:0;background:transparent;box-shadow:none;padding:10px 2px}
 .tile b{font:800 30px/1.05 var(--dz-serif)}
@@ -70,11 +70,8 @@
 /* home: the picks are the cover story */
 .rt-home #view > .std:first-child .std-header{display:none}
 .rt-home .hub-intro{margin:0 0 18px}
-.feat-wf,.feat-wf.compact{background:var(--dz-surface2);border:0;border-radius:0;box-shadow:none;padding:14px 18px}
-.feat-wf-kicker{color:var(--dz-accent);letter-spacing:.14em}
-.feat-wf-title{font:700 20px/1.2 var(--dz-serif)}
-.home-gcards{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"picks picks picks" "cs2 val wow" "res res res";gap:28px 28px}
-.home-gcards > #na-picks{grid-area:picks;margin:0}.home-gcards > .g-cs2{grid-area:cs2}.home-gcards > .g-valorant{grid-area:val}.home-gcards > .g-wow{grid-area:wow}.home-gcards > #today-board{grid-area:res;margin:0}
+.home-gcards{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"picks picks" "cs2 val" "res res";gap:28px 28px}
+.home-gcards > #na-picks{grid-area:picks;margin:0}.home-gcards > .g-cs2{grid-area:cs2}.home-gcards > .g-valorant{grid-area:val}.home-gcards > #today-board{grid-area:res;margin:0}
 #na-picks .std-header{border-bottom:0;border-top:6px solid var(--dz-ink);padding-top:12px;margin-bottom:6px}
 #na-picks .std-header h2{font-size:44px;letter-spacing:-.03em}
 #na-picks .std-header h2::before{content:"Cover story";display:block;font:700 12px var(--dz-body);letter-spacing:.16em;text-transform:uppercase;color:var(--dz-accent);margin-bottom:8px}
@@ -99,7 +96,7 @@
 .pc-go{font:600 12px var(--dz-body);letter-spacing:.12em;text-transform:uppercase;color:var(--dz-accent)}
 .pred-all{background:var(--dz-ink);color:var(--dz-bg);border-radius:2px;letter-spacing:.06em}
 .pred-all:hover{background:var(--dz-ink);color:var(--dz-bg)}
-.gcard,.gcard.g-valorant,.gcard.g-wow{background:transparent;border:0;border-top:2px solid var(--dz-ink);border-radius:0;box-shadow:none}
+.gcard,.gcard.g-valorant{background:transparent;border:0;border-top:2px solid var(--dz-ink);border-radius:0;box-shadow:none}
 .gc-head{padding:12px 0 4px}
 .gc-name{font:800 26px/1.1 var(--dz-serif)}
 .gc-sub{color:var(--dz-accent);letter-spacing:.12em}
@@ -127,7 +124,7 @@
   #mesh{grid-template-columns:minmax(0,1fr);gap:24px}
   #pane-right{border-left:0!important;padding-left:0!important}
 }
-@media (max-width:900px){.home-gcards{grid-template-columns:1fr;grid-template-areas:"picks" "res" "cs2" "val" "wow"}.pc-list-home{grid-template-columns:1fr}}
+@media (max-width:900px){.home-gcards{grid-template-columns:1fr;grid-template-areas:"picks" "res" "cs2" "val"}.pc-list-home{grid-template-columns:1fr}}
 @media (max-width:600px){
   #utilbar{padding-top:10px}
   #utilbar .date{font-size:10.5px}

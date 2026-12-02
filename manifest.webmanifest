@@ -1,7 +1,7 @@
 {
   "name": "Esports Scoreboard",
   "short_name": "Scoreboard",
-  "description": "Amateur and semi-pro esports: ESEA League CS2, Valorant Challengers and the WoW Mythic raid race.",
+  "description": "Amateur and semi-pro esports: ESEA League CS2, Valorant Challengers and Game Changers.",
   "start_url": "./#home",
   "scope": "./",
   "display": "standalone",

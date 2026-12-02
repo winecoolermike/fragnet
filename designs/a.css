@@ -35,9 +35,8 @@
 /* home: picks + scores first, then the game cards */
 .rt-home #pane-middle > #view > .std:first-child .std-header h1{font-size:32px}
 .rt-home .hub-intro{background:transparent;border:0;box-shadow:none;padding:0 2px;color:var(--dz-muted);font-size:16px}
-.feat-wf.compact{padding:12px 16px;gap:6px 14px;margin:0 0 var(--dz-gap)}
-.home-gcards{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"picks picks picks" "res res res" "cs2 val wow"}
-.home-gcards > .g-cs2{grid-area:cs2}.home-gcards > .g-valorant{grid-area:val}.home-gcards > .g-wow{grid-area:wow}
+.home-gcards{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"picks picks" "res res" "cs2 val"}
+.home-gcards > .g-cs2{grid-area:cs2}.home-gcards > .g-valorant{grid-area:val}
 .home-gcards > #today-board{grid-area:res;margin:0}
 .home-gcards > #na-picks{grid-area:picks;margin:0}
 #na-picks,#today-board,#home-spot{background:var(--dz-surface);border:1px solid var(--dz-line);border-radius:var(--dz-r);padding:18px;box-shadow:var(--dz-shadow)}
@@ -47,8 +46,8 @@
 #today-board .rankbox,#home-spot .rankbox{box-shadow:none}
 #home-spot .infobox{border:0;padding:0 2px;background:transparent;color:var(--dz-muted)}
 .gc-head{padding-top:18px}
-.gcard.g-cs2 .gc-head::before,.gcard.g-valorant .gc-head::before,.gcard.g-wow .gc-head::before{content:"";display:block;width:28px;height:4px;border-radius:4px;background:#C9762E;margin-bottom:12px}
-.gcard.g-valorant .gc-head::before{background:#C2504A}.gcard.g-wow .gc-head::before{background:#3E73B8}
+.gcard.g-cs2 .gc-head::before,.gcard.g-valorant .gc-head::before{content:"";display:block;width:28px;height:4px;border-radius:4px;background:#C9762E;margin-bottom:12px}
+.gcard.g-valorant .gc-head::before{background:#C2504A}
 
 /* predictions: big matchup cards */
 .pc-teams{font-size:20px;font-weight:800;letter-spacing:-.01em}
@@ -63,7 +62,7 @@
 
 @media (min-width:1500px){#mesh{grid-template-columns:minmax(0,1fr) 340px}}
 @media (max-width:1100px){#mesh{grid-template-columns:minmax(0,1fr)}#pane-right{position:static}}
-@media (max-width:900px){.home-gcards{grid-template-columns:1fr;grid-template-areas:"picks" "res" "cs2" "val" "wow"}}
+@media (max-width:900px){.home-gcards{grid-template-columns:1fr;grid-template-areas:"picks" "res" "cs2" "val"}}
 
 /* phone: compact top bar, section pills off, bottom tab bar */
 @media (max-width:600px){

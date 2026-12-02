@@ -37,9 +37,6 @@ RULES = [
     ("Results as listed on vlr.gg; dates in Pacific Time.", "Dates in Pacific Time."),
     ("(FACEIT / vlr.gg match room &#8599;)", "(match room &#8599;)"),
     ("= FACEIT match room", "= match room"),
-    ("kill dates from Raider.IO raid rankings", "kill dates from the raid rankings"),
-    ('ext(g.url, "Raider.IO")', 'ext(g.url, "guild profile")'),
-    ("Raider.IO mythic progress rank", "Mythic progress rank"),
     ("FACEIT published no match stats", "No match stats were published"),
     ("Built only from FACEIT results tracked here.", "Built only from results tracked here."),
     ("Results from FACEIT", "Results"),
@@ -49,15 +46,15 @@ RULES = [
     ("no match stats on FACEIT", "no match stats"),
     ("no stats from FACEIT", "no stats"),
     ("vlr.gg rating", "rating"),
-    ("Counter-Strike 2 / FACEIT", "Counter-Strike 2"), ("Valorant / vlr.gg", "Valorant"), ("World of Warcraft / Raider.IO", "World of Warcraft"),
-    ("CS2 / FACEIT", "CS2"), ("WoW / Raider.IO", "WoW"),
+    ("Counter-Strike 2 / FACEIT", "Counter-Strike 2"), ("Valorant / vlr.gg", "Valorant"),
+    ("CS2 / FACEIT", "CS2"),
 ]
 REGEX = [
     (r"FACEIT (?=(?:match )?(?:stats|scoreboards)\b)", ""),
     (r"\s*\(as listed on FACEIT; may change\)", " (may change)"),
     (r"as published (?:by|on) (?:FACEIT|vlr\.gg)", "as published"),
     (r"\(?as listed on vlr\.gg\)?", ""),
-    (r" on (?:FACEIT|vlr\.gg|Raider\.IO)\b", ""),
+    (r" on (?:FACEIT|vlr\.gg)\b", ""),
 ]
 
 

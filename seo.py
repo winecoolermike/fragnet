@@ -29,7 +29,7 @@ def na_first(items, key=lambda x: x.get("region")):
 
 def home_ld(site):
     org = {"@context": "https://schema.org", "@type": "Organization", "@id": site + "#org", "name": NAME, "url": site,
-           "logo": site + "icon-512.png", "description": "Independent fan-made tracker for amateur and semi-pro esports: CS2 leagues, Valorant, WoW Retail and WoW Forever."}
+           "logo": site + "icon-512.png", "description": "Independent fan-made tracker for amateur and semi-pro esports: CS2 leagues and Valorant."}
     web = {"@context": "https://schema.org", "@type": "WebSite", "@id": site + "#website", "name": NAME, "url": site, "inLanguage": "en-US",
            "publisher": {"@id": site + "#org"},
            "potentialAction": {"@type": "SearchAction", "target": {"@type": "EntryPoint", "urlTemplate": site + "?q={search_term_string}"},
@@ -117,8 +117,7 @@ def api_and_llms(s, dist, site, pred=None, path_map=None):
 
     head = (f"# {NAME}\n\n> {NAME} ({site}) is an independent, fan-made tracker for amateur and semi-pro esports: "
             f"Counter-Strike 2 standings, results, rosters and player stats (North America first, then Europe), Valorant "
-            f"results, a Valorant Premier explainer, and the World of Warcraft Retail Mythic raid race, with a "
-            f"separate WoW Forever page. Data refreshes about every 30 minutes. "
+            f"results, a Valorant Premier explainer. Data refreshes about every 30 minutes. "
             f"Data refreshed {_pt(fetched)}.\n\n"
             "Win probabilities on NA match previews are an "
             "experimental Elo model estimate\u2014not a guarantee or betting advice.\n\n"
@@ -130,7 +129,7 @@ def api_and_llms(s, dist, site, pred=None, path_map=None):
             + "".join(f"- [{x['region']} {x['division']} standings]({x['page']}): {len(x['teams'])} teams\n" for x in divs)
             + f"- [CS2 results]({site}cs2/results/)\n- [CS2 top players]({site}cs2/players/)\n- [ESB Team Ranking (NA)]({site}cs2/ranking/)\n"
             f"- [Ranking and rating methodology]({site}cs2/methodology/)\n- [Valorant]({site}valorant/)\n- [Valorant Premier explainer]({site}valorant/premier/): divisions, zones, where standings live\n"
-            f"- [WoW Retail Mythic raid race]({site}wow/)\n- [WoW Forever]({site}wow-forever/)\n- [News]({site}news/)\n\n"
+            f"- [News]({site}news/)\n\n"
             f"## Optional\n\n- [About]({site}about/)\n")
     full = [head, "\n## CS2 standings (top 10 per division)\n"]
     for x in divs:

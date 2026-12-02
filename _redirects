@@ -1,1 +1,8 @@
 https://www.esportsscoreboard.com/* https://esportsscoreboard.com/:splat 301
+# World of Warcraft pages were retired: old links go to the front page
+/wow / 301
+/wow/* / 301
+/wow-forever / 301
+/wow-forever/* / 301
+/guild / 301
+/guild/* / 301

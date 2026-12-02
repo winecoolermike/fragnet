@@ -3,7 +3,7 @@
 :root{
   --dz-bg:#F3F5F8; --dz-surface:#FFFFFF; --dz-surface2:#F4F6F9; --dz-ink:#111A2B; --dz-muted:#5A677B; --dz-line:#E2E7EE; --dz-line2:#C9D2DE;
   --dz-accent:#1F3F6E; --dz-accent-ink:#FFFFFF; --dz-accent-soft:#E7EDF6; --dz-link:#24508F; --dz-hl:#D46A2E; --dz-brand:#E07436;
-  --dz-cs:#D97A2B; --dz-val:#CF4F4A; --dz-wow:#3B76C2; --dz-wf:#7A63B5;
+  --dz-cs:#D97A2B; --dz-val:#CF4F4A;
   --dz-hero:#16243A; --dz-hero2:#1E3050; --dz-hero-ink:#F2F5FA; --dz-hero-muted:#A9B6CA; --dz-hero-line:#2C4060;
   --dz-r:14px; --dz-r-sm:10px; --dz-max:1280px; --dz-gap:20px;
   --dz-shadow:0 1px 2px rgba(17,26,43,.05),0 2px 8px rgba(17,26,43,.05);
@@ -12,7 +12,7 @@
 [data-theme=night]{
   --dz-bg:#0C121C; --dz-surface:#131B28; --dz-surface2:#18222F; --dz-ink:#E5EBF3; --dz-muted:#93A0B3; --dz-line:#212C3B; --dz-line2:#314053;
   --dz-accent:#8DB0E8; --dz-accent-ink:#0C121C; --dz-accent-soft:#1A2639; --dz-link:#93B6EE; --dz-hl:#EE9562; --dz-brand:#EE9562;
-  --dz-cs:#E39552; --dz-val:#E27470; --dz-wow:#6D9BDA; --dz-wf:#9C88D2;
+  --dz-cs:#E39552; --dz-val:#E27470;
   --dz-hero:#101A2A; --dz-hero2:#172438; --dz-hero-ink:#EEF2F8; --dz-hero-muted:#93A3BA; --dz-hero-line:#26354B;
   --dz-win:#62C08A; --dz-loss:#EE8C80; --dz-win-soft:#14271C; --dz-loss-soft:#2B1B1B;
   --dz-hdr-bg:#101823; --dz-shadow:none; color-scheme:dark;
@@ -33,10 +33,8 @@ body{font-size:15px;line-height:1.55}
 #secnav .menu{padding:6px 0 8px}
 #secnav .menu a{line-height:36px;padding:0 15px;font-size:14.5px}
 #secnav .menu a.on{background:var(--dz-accent);color:var(--dz-accent-ink)}
-#secnav .menu a[data-nav=cs2]::before,#secnav .menu a[data-nav=valorant]::before,#secnav .menu a[data-nav=wow]::before,#secnav .menu a[data-nav=wow-forever]::before,#secnav .menu a[data-nav=predictions]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--dz-cs)}
+#secnav .menu a[data-nav=cs2]::before,#secnav .menu a[data-nav=valorant]::before,#secnav .menu a[data-nav=predictions]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--dz-cs)}
 #secnav .menu a[data-nav=valorant]::before{background:var(--dz-val)}
-#secnav .menu a[data-nav=wow]::before{background:var(--dz-wow)}
-#secnav .menu a[data-nav=wow-forever]::before{background:var(--dz-wf)}
 #secnav .menu a[data-nav=predictions]::before{background:var(--dz-brand);border-radius:2px;transform:rotate(45deg)}
 #pane-right{top:calc(var(--dz-hdr-h) + var(--dz-nav-h) + 20px)}
 #mesh{padding-top:26px}
@@ -48,15 +46,14 @@ body{font-size:15px;line-height:1.55}
 .side-header{font-size:12px;letter-spacing:.08em;color:var(--dz-muted)}
 .side-header::before{content:"";display:inline-block;width:3px;height:12px;border-radius:2px;background:var(--dz-brand);margin-right:8px;vertical-align:-1px}
 /* ---------- home: hero picks, then today, then the games ---------- */
-.rt-home #view{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:var(--dz-gap);grid-template-areas:"intro intro intro" "picks picks picks" "res res res" "feat feat feat" "cs2 val wow" "spot spot spot" "my my my"}
+.rt-home #view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--dz-gap);grid-template-areas:"intro intro" "picks picks" "res res" "cs2 val" "spot spot" "my my"}
 .rt-home #view > .std:first-child{grid-area:intro;margin-bottom:14px}
 .rt-home #view > .home-gcards{display:contents}
-.rt-home #view > .feat-wf{grid-area:feat}
 .rt-home #view > #home-spot{grid-area:spot}
 .rt-home #view > #my-matches{grid-area:my}
 .rt-home #view #na-picks,.rt-home #view #dz-picks{grid-area:picks;margin:0 0 var(--dz-gap)}
 .rt-home #view #today-board{grid-area:res;margin:0 0 var(--dz-gap)}
-.rt-home #view .g-cs2{grid-area:cs2}.rt-home #view .g-valorant{grid-area:val}.rt-home #view .g-wow{grid-area:wow}
+.rt-home #view .g-cs2{grid-area:cs2}.rt-home #view .g-valorant{grid-area:val}
 .rt-home #view .gcard{margin-bottom:var(--dz-gap)}
 .rt-home #view > .std:first-child .std-header{padding-bottom:4px}
 .rt-home #view > .std:first-child .std-header h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -96,18 +93,14 @@ body{font-size:15px;line-height:1.55}
 /* game identity: colored tops + tags */
 .gcard{border-top:0;position:relative}
 .gcard::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--dz-cs)}
-.gcard.g-valorant::before{background:var(--dz-val)}.gcard.g-wow::before{background:var(--dz-wow)}
+.gcard.g-valorant::before{background:var(--dz-val)}
 .gcard .gc-head::before{display:none!important}
 .gc-head{padding-top:20px}
 .gc-name::before{content:"CS";display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;margin-right:10px;vertical-align:-5px;background:color-mix(in srgb,var(--dz-cs) 16%,transparent);color:var(--dz-cs);font:800 12px var(--dz-body)}
 .g-valorant .gc-name::before{content:"VAL";background:color-mix(in srgb,var(--dz-val) 16%,transparent);color:var(--dz-val);font-size:10px}
-.g-wow .gc-name::before{content:"WoW";background:color-mix(in srgb,var(--dz-wow) 16%,transparent);color:var(--dz-wow);font-size:10px}
 .gc-sub{margin-top:6px}
 .gtag,.listbox .tag{border-radius:999px;font:700 10.5px var(--dz-body);letter-spacing:.04em;padding:1px 8px;background:color-mix(in srgb,var(--dz-cs) 14%,transparent);color:var(--dz-cs);border:0}
 .g-val .gtag,.listbox .tag.val{background:color-mix(in srgb,var(--dz-val) 14%,transparent);color:var(--dz-val)}
-.listbox .tag.wow{background:color-mix(in srgb,var(--dz-wow) 14%,transparent);color:var(--dz-wow)}
-.feat-wf,.feat-wf.compact{border-left:4px solid var(--dz-wf)}
-.feat-wf-kicker{color:var(--dz-wf)}
 /* today board */
 #today-board{padding:20px}
 #today-board .std-header h2::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dz-cs);margin-right:9px;vertical-align:2px}
@@ -176,7 +169,7 @@ body{font-size:15px;line-height:1.55}
 [data-theme=night] #dz-tabbar{background:color-mix(in srgb,var(--dz-surface) 94%,transparent)}
 /* ---------- phone ---------- */
 @media (max-width:900px){
-  .rt-home #view{grid-template-columns:minmax(0,1fr);grid-template-areas:"intro" "picks" "res" "feat" "cs2" "val" "wow" "spot" "my"}
+  .rt-home #view{grid-template-columns:minmax(0,1fr);grid-template-areas:"intro" "picks" "res" "cs2" "val" "spot" "my"}
   #na-picks .pc-list-home{grid-template-columns:1fr}
 }
 @media (max-width:600px){

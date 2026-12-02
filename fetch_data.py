@@ -1582,108 +1582,6 @@ def fetch_vlr_depth(out, prev):
                    "teams": teams}
 
 
-# ---------------------------------------------------------------- Raider.IO
-RIO = "https://raider.io/api/v1"
-
-
-def rio_page(slug, region):
-    """Public Raider.IO rankings page, e.g. https://raider.io/the-venomous-abyss/rankings/us/mythic"""
-    return f"https://raider.io/{slug}/rankings/{region}/mythic"
-
-
-def fetch_raiderio(prev):
-    prev = prev or {}
-    out = {"raid": None, "rankings": {}, "rankings_meta": {}, "sources": []}
-    exp_id, static, err = None, None, None
-    for eid in (13, 12, 11, 10):  # newest expansion first; unsupported ids return HTTP 400
-        url = f"{RIO}/raiding/static-data?expansion_id={eid}"
-        try:
-            r = get(url)
-        except Exception as ex:
-            err = short_err(ex)
-            break
-        if r.status_code == 200:
-            try:
-                exp_id, static = eid, r.json()
-                if not static.get("raids"):
-                    static = None
-                    continue
-            except ValueError:
-                static = None
-                continue
-            break
-    if not static:
-        reason = f"request failed: {err}" if err else "no supported expansion_id found"
-        if prev.get("raid"):
-            out["raid"] = mark_stale(prev["raid"])
-            out["rankings"] = copy.deepcopy(prev.get("rankings", {}))
-            out["rankings_meta"] = {k: mark_stale(v) for k, v in (prev.get("rankings_meta") or {}).items()}
-            out["sources"].append(stale_status("Raider.IO static-data", f"{RIO}/raiding/static-data", reason,
-                                               prev["raid"].get("fetched_at") or prev.get("fetched_at"),
-                                               sum(len(v) for v in out["rankings"].values())))
-        else:
-            out["sources"].append(status("Raider.IO static-data", f"{RIO}/raiding/static-data", False, reason=reason))
-        return out
-    now = datetime.now(timezone.utc)
-
-    def ts(x):
-        try:
-            return datetime.fromisoformat(str(x).replace("Z", "+00:00"))
-        except ValueError:
-            return None
-    raids = [r for r in static["raids"] if r.get("slug") and r.get("encounters")]
-    active = [r for r in raids if (r.get("starts") or {}).get("us") and ts(r["starts"]["us"]) and ts(r["starts"]["us"]) <= now
-              and (not (r.get("ends") or {}).get("us") or not ts(r["ends"]["us"]) or now < ts(r["ends"]["us"]))]
-    pool = active or raids
-    raid = max(pool, key=lambda r: (len(r["encounters"]), (r.get("starts") or {}).get("us") or ""))
-    out["raid"] = {"slug": raid["slug"], "name": raid.get("name", raid["slug"]), "expansion_id": exp_id,
-                   "bosses": [e.get("name", "?") for e in raid["encounters"]],
-                   "boss_slugs": [e.get("slug") for e in raid["encounters"]],
-                   "starts_us": (raid.get("starts") or {}).get("us"), "fetched_at": now_iso()}
-    out["sources"].append(status("Raider.IO static-data", f"{RIO}/raiding/static-data?expansion_id={exp_id}",
-                                 True, len(raids), page=rio_page(raid["slug"], "world"), note=f"current raid auto-selected: {out['raid']['name']} ({raid['slug']})"))
-    nboss = len(raid["encounters"])
-    boss_slugs = [e.get("slug") for e in raid["encounters"]]
-    same_raid = (prev.get("raid") or {}).get("slug") == raid["slug"]
-    for region in ("us", "eu"):
-        url = f"{RIO}/raiding/raid-rankings?raid={raid['slug']}&difficulty=mythic&region={region}"
-        name = f"Raider.IO mythic raid rankings ({region.upper()})"
-        try:
-            rows = []
-            for g in get_json(url).get("raidRankings", []):
-                try:
-                    kills = g.get("encountersDefeated") or []
-                    last = max((k.get("firstDefeated") or "" for k in kills), default="") or None
-                    gd = g["guild"]
-                    first = {k.get("slug"): k.get("firstDefeated") for k in kills if k.get("slug")}
-                    kill_dates = [(first.get(sl) or "").replace(".000Z", "Z") or None for sl in boss_slugs]
-                    rows.append({"rank": g["rank"], "guild": norm(gd["name"]),
-                                 "realm": norm((gd.get("realm") or {}).get("name", "")),
-                                 "realm_slug": (gd.get("realm") or {}).get("slug") or slug_txt((gd.get("realm") or {}).get("name", "")),
-                                 "faction": gd.get("faction"), "progress": f"{len(kills)}/{nboss} M",
-                                 "kills": len(kills), "last_first_kill": last, "kill_dates": kill_dates,
-                                 "url": "https://raider.io" + gd["path"] if gd.get("path") else None})
-                except Exception:
-                    continue
-            if not rows:
-                raise ValueError("no rankings rows in response")
-            out["rankings"][region] = rows
-            out["rankings_meta"][region] = {"fetched_at": now_iso(), "stale": False}
-            out["sources"].append(status(name, url, True, len(rows), page=rio_page(raid["slug"], region)))
-        except Exception as ex:
-            p = (prev.get("rankings") or {}).get(region)
-            if same_raid and p:
-                out["rankings"][region] = copy.deepcopy(p)
-                out["rankings_meta"][region] = mark_stale((prev.get("rankings_meta") or {}).get(region)
-                                                          or {"fetched_at": prev.get("fetched_at")})
-                out["sources"].append(stale_status(name, url, f"request failed: {short_err(ex)}",
-                                                   out["rankings_meta"][region].get("fetched_at"), len(p),
-                                                   page=rio_page(raid["slug"], region)))
-            else:
-                out["sources"].append(status(name, url, False, reason=f"request failed: {short_err(ex)}"))
-    return out
-
-
 # ---------------------------------------------------------------- News RSS
 FEEDS = [  # (name, feed URL, tag, public site page)
     ("Counter-Strike (Steam)", "https://store.steampowered.com/feeds/news/app/730/", "CS", "https://www.counter-strike.net/news"),
@@ -1695,10 +1593,10 @@ FEEDS = [  # (name, feed URL, tag, public site page)
     ("Dexerto Esports", "https://www.dexerto.com/esports/feed/", "ESPORTS", "https://www.dexerto.com/esports/"),
     ("Dot Esports", "https://dotesports.com/feed", "ESPORTS", "https://dotesports.com/"),
     ("Esports Insider", "https://esportsinsider.com/feed", "ESPORTS", "https://esportsinsider.com/"),
-    ("Wowhead", "https://www.wowhead.com/news/rss/all", "WOW", "https://www.wowhead.com/news"),
 ]
+OFF_TOPIC = re.compile(r"(?i:world of warcraft)|(?i:\bwarcraft\b)|\bWoW\b|(?i:wowhead)|(?i:wow\s*:?\s*forever)|(?i:wow\s+retail)")  # game titles only, not the exclamation "wow"
 PER_FEED = 8                       # cap per source
-GAME_CAP = {"CS": 18, "VAL": 12, "WOW": 8, "ESPORTS": 8}   # cap per game tag, so one busy site can't fill the wire
+GAME_CAP = {"CS": 18, "VAL": 12, "ESPORTS": 8}   # cap per game tag, so one busy site can't fill the wire
 
 
 def entry_date(e):
@@ -1736,7 +1634,7 @@ def fetch_news(prev):
                 raw = e.get("title", "")
                 title = strip_html(raw) if "html" in (td.get("type") or "") else norm(raw)
                 link = http_url(e.get("link"))
-                if not title or not link:
+                if not title or not link or OFF_TOPIC.search(title + " " + link):
                     continue
                 out["items"].append({"title": title, "source": name, "tag": tag, "date": entry_date(e),
                                      "url": link, "fetched_at": ts})
@@ -1777,7 +1675,7 @@ def fetch_news(prev):
 
 
 # ---------------------------------------------------------------- main
-SECTIONS = (("cs", fetch_faceit), ("valorant", fetch_vlr), ("wow", fetch_raiderio), ("news", fetch_news))
+SECTIONS = (("cs", fetch_faceit), ("valorant", fetch_vlr), ("news", fetch_news))
 
 
 def load_prev(path):

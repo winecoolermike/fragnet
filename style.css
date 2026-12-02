@@ -208,7 +208,7 @@ ul.menu{list-style:none;margin:0;padding:0}
 .listbox .item:nth-child(odd){background:var(--alt)}
 .listbox .item:hover{background:var(--pager-hover)}
 .listbox .tag{font-weight:bold;text-transform:uppercase;color:#000;font-size:11px}
-.listbox .tag.wow{color:#0E5DA0} .listbox .tag.val{color:var(--rust)} .listbox .tag.esports{color:#B34400} .listbox .tag.cs{color:var(--green)}
+.listbox .tag.val{color:var(--rust)} .listbox .tag.esports{color:#B34400} .listbox .tag.cs{color:var(--green)}
 .listbox .item.is-stale .when::after{content:" (stale)";color:#7a5600}
 .listbox .when{color:#555;font-size:11px;white-space:nowrap}
 .listbox .ttl{color:#000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -412,7 +412,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 /* tables: clearer header rule, rank chips for everyone */
 .tbl thead th{border-bottom:2px solid #9FB6C6}
 .tbl td.rk span{display:inline-block;min-width:22px;padding:0 3px;border-radius:2px}
-/* stat tiles on team / player / guild pages */
+/* stat tiles on team / player pages */
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:4px;padding:6px;background:#E8ECEE;border:1px solid var(--tline);border-top:none}
 .tile{background:linear-gradient(#fff,#F1F3F4);border:1px solid #C9D1D6;border-top:3px solid var(--slate);padding:5px 8px 4px;min-width:0}
 .tile b{display:block;font:bold 20px/1.15 var(--head);color:#111;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
@@ -496,25 +496,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .ev-pick{border-top:none}
 /* home hub: game cards */
 .hub-intro{border-bottom:1px solid var(--tline)}
-/* Featured: WoW Forever (restrained blue; readable on light + night) */
-.feat-wf{margin:8px 0 10px;padding:10px 12px;background:#F4F8FC;border:1px solid #9BB4C9;border-left:4px solid #3D6F94;color:#1B2834}
-.feat-wf-kicker{font:bold 10px var(--ui);letter-spacing:.6px;text-transform:uppercase;color:#3D6F94;margin-bottom:2px}
-.feat-wf-title{font:bold 16px/1.2 var(--head);color:#164567;margin:0 0 4px}
-.feat-wf-body{margin:0 0 8px;font:12px/1.45 var(--ui);color:#243240}
-.feat-wf-links{display:flex;flex-wrap:wrap;gap:6px}
-.feat-wf-btn{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:4px 10px;background:linear-gradient(#fff,#E8EEF4);border:1px solid #9BB4C9;border-radius:3px;font:bold 12px/1.2 var(--ui);color:#164567;text-decoration:none!important}
-.feat-wf-btn:hover{background:#DAEEFF;border-color:#2F6DB8}
-.feat-wf-btn.alt{background:transparent;border-style:dashed}
-@media (max-width:600px){.feat-wf-btn{min-height:42px;font-size:13px;flex:1 1 auto}}
-.feat-wf.compact{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:6px 0;padding:6px 10px}
-.feat-wf.compact .feat-wf-kicker{margin:0}
-.feat-wf.compact .feat-wf-title{margin:0;font-size:14px;line-height:1.2}
-.feat-wf.compact .feat-wf-body{margin:0;flex:1 1 200px;font-size:11.5px;line-height:1.35}
-.feat-wf.compact .feat-wf-links{margin:0}
-@media (max-width:600px){
-  .feat-wf.compact .feat-wf-btn{min-height:32px;flex:0 0 auto;font-size:12px}
-  .feat-wf.compact .feat-wf-body{flex:1 1 100%}
-}
 /* home: left rail is the compact NA scoreboard, not a third game menu */
 .on-home #gamenav{display:none}
 body:not(.on-home) #side-na{display:none}
@@ -525,14 +506,11 @@ body:not(.on-home) #side-na{display:none}
 #side-na .side-menu{font-size:11.5px}
 .foot-ql{color:#c8c8c8}
 .foot-ql a{color:#e6e6e6;text-decoration:underline}
-/* WoW Forever standings empty state */
-.wf-stand{margin:8px 0;padding:10px 12px;border:1px solid #9BB4C9;border-left:4px solid #3D6F94;background:#F4F8FC;color:#243240;font-style:normal}
-.gcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0 8px}
+.gcards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 8px}
 @media (min-width:901px){
-  .home-gcards{grid-template-areas:"cs2 val wow" "res res res" "picks picks picks"}
+  .home-gcards{grid-template-areas:"cs2 val" "res res" "picks picks"}
   .home-gcards > .g-cs2{grid-area:cs2}
   .home-gcards > .g-valorant{grid-area:val}
-  .home-gcards > .g-wow{grid-area:wow}
   .home-gcards > #today-board{grid-area:res;margin:6px 0 0}
   .home-gcards > #na-picks{grid-area:picks;margin:6px 0 0}
 }
@@ -541,7 +519,6 @@ body:not(.on-home) #side-na{display:none}
 @media (min-width:601px){.tbl.res .res-divmap{display:none}}
 .gcard{display:flex;flex-direction:column;background:#fff;border:1px solid #000;border-top:4px solid var(--orange);min-width:0}
 .gcard.g-valorant{border-top-color:#C62828}
-.gcard.g-wow{border-top-color:#0E5DA0}
 .gc-head{display:block;padding:8px 10px 7px;background:linear-gradient(#5a5f62,var(--hdr-b));text-decoration:none!important}
 .gc-name{display:block;font:bold 16px/1.15 var(--head);color:#fff;letter-spacing:-.3px;text-shadow:1px 1px 0 #000}
 .gc-sub{display:block;font:bold 10px var(--ui);color:var(--cream);text-transform:uppercase;letter-spacing:.5px;margin-top:2px}
@@ -657,13 +634,6 @@ body{background:var(--page);color:var(--text)}
 [data-theme=night] .tile>span,[data-theme=night] .seg-l{color:var(--muted)}
 [data-theme=night] .tile .w{color:var(--green)} [data-theme=night] .tile .l{color:var(--red)}
 [data-theme=night] .gcard{background:var(--box)} [data-theme=night] .gc-teaser b{color:var(--navy)}
-[data-theme=night] .feat-wf{background:#1A222B;border-color:#3A5368;border-left-color:#6FA3C9;color:var(--text)}
-[data-theme=night] .feat-wf-kicker{color:#8FB6D4}
-[data-theme=night] .feat-wf-title{color:#B7D4EC}
-[data-theme=night] .feat-wf-body{color:#C5CDD6}
-[data-theme=night] .feat-wf-btn{background:#262C34;border-color:#3A5368;color:#CFE3F7}
-[data-theme=night] .feat-wf-btn:hover{background:#2E3946;color:#fff}
-[data-theme=night] .wf-stand{background:#1A222B;border-color:#3A5368;border-left-color:#6FA3C9;color:var(--text)}
 [data-theme=night] .gbtn,[data-theme=night] .seg a,[data-theme=night] .pager a,[data-theme=night] .fbtn{background:#262C34;border-color:#3A4552;color:#CFE3F7}
 [data-theme=night] .gbtn:hover,[data-theme=night] .seg a:hover,[data-theme=night] .pager a:hover{background:#2E3946;color:#fff}
 [data-theme=night] .seg a.on,[data-theme=night] .pager span.act{background:#2F6FB5;border-color:#4A86C8;color:#fff}
@@ -699,7 +669,7 @@ body{background:var(--page);color:var(--text)}
 .form .fq,.tbl .form .fq.w,.tbl .form .fq.l{color:#fff;font-weight:bold}
 .fq.d{background:#5F6873}
 [data-theme=night] .tbl td.rk{color:var(--text)}
-[data-theme=night] .listbox .tag.wow{color:#7DB8F0} [data-theme=night] .listbox .tag.val{color:#FF8A73} [data-theme=night] .listbox .tag.esports{color:#FF9A4D} [data-theme=night] .listbox .tag.cs{color:var(--green)}
+[data-theme=night] .listbox .tag.val{color:#FF8A73} [data-theme=night] .listbox .tag.esports{color:#FF9A4D} [data-theme=night] .listbox .tag.cs{color:var(--green)}
 [data-theme=night] .ok{background:#1E7B34} [data-theme=night] .miss-b{background:#B03A2E}
 [data-theme=night] .ally a,[data-theme=night] .tbl.kv .ally{color:#7DB8F0!important} [data-theme=night] .horde a,[data-theme=night] .tbl.kv .horde{color:#FF8A80!important}
 /* v4.2 toggle sits at the bottom-right of the header search box on wider screens */
@@ -987,7 +957,7 @@ a.pc:hover{background:#f4f8fb}
 .cm-body{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.5 var(--list);margin-top:2px}
 .cm-none{font-size:14px}
 @media (min-width:901px){
-  .home-gcards{grid-template-areas:"cs2 val wow" "picks picks picks" "res res res"}
+  .home-gcards{grid-template-areas:"cs2 val" "picks picks" "res res"}
 }
 @media (max-width:600px){
   .pc-list,.pc-list-home{grid-template-columns:1fr}

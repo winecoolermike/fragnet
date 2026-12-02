@@ -3,7 +3,7 @@
 
     python prerender.py dist/index.html dist/data.json
 
-Writes a plain-HTML snapshot (compact intro, compact WoW Forever row, three game cards
+Writes a plain-HTML snapshot (compact intro, two game cards
 with live teasers and outbound section buttons, the latest NA ESEA results; North America first)
 into #view / #side-news / #side-na-list / #hdr-upd and a live summary into the
 description + og/twitter description, so no-JS visitors, search engines and link
@@ -12,7 +12,7 @@ wholesale) and removes the data-prerender marker.
 
 Safety: every data value goes through html.escape(quote=True); links only if http(s)
 (safe_url); no data inside <script>. Snapshot links are real outbound URLs (FACEIT,
-vlr.gg, Raider.IO, articles) - never #routes, which need JavaScript.
+vlr.gg, articles) - never #routes, which need JavaScript.
 The file is replaced atomically and only after the result parses and validates.
 """
 import html
@@ -65,11 +65,6 @@ def team_url(t):
 def room_url(m):
     mid = str(m.get("id") or "")
     return m.get("url") or (f"https://www.faceit.com/en/cs2/room/{mid}" if re.match(r"^[0-9a-z-]+$", mid, re.I) else "")
-
-
-def rio_page(raid, region):
-    slug = (raid or {}).get("slug")
-    return f"https://raider.io/{slug}/rankings/{region}/mythic" if slug and re.match(r"^[a-z0-9-]+$", slug) else "https://raider.io/"
 
 
 def card(game, name, sub, teaser, btns):
@@ -199,21 +194,11 @@ def na_picks_box(d, data_path):
 
 def render(d, data_path=""):
     """v4.0 calm home: three game cards, the latest 5 ESEA results, 5 headlines (North America first)."""
-    cs, val, wow = d.get("cs") or {}, d.get("valorant") or {}, d.get("wow") or {}
+    cs, val = d.get("cs") or {}, d.get("valorant") or {}
     upd = pt(d.get("fetched_at"))
     parts = [std("Esports Scoreboard", "updated " + e(upd),
-                 '<div class="infobox hub-intro">Amateur &amp; semi-pro esports: ESEA League CS2, Valorant Challengers and the WoW Mythic raid race. '
+                 '<div class="infobox hub-intro">Amateur &amp; semi-pro esports: ESEA League CS2, Valorant Challengers and Game Changers. '
                  "This is a static snapshot; with JavaScript enabled you get every division, team and player page, match scoreboards and search. All times Pacific.</div>")]
-    # Featured WoW Forever (official Blizzard product; not Classic). Compact row; outbound links only; no invented stats.
-    parts.append(
-        '<aside class="feat-wf compact" aria-label="Featured: WoW Forever">'
-        '<div class="feat-wf-kicker">Featured</div>'
-        '<div class="feat-wf-title">World of Warcraft: Forever</div>'
-        '<p class="feat-wf-body">Reimagined Azeroth, separate from Retail Mythic rankings and not WoW Classic.</p>'
-        '<div class="feat-wf-links">'
-        '<a class="feat-wf-btn" href="wow-forever/">WoW Forever page</a>'
-        + "</div></aside>"
-    )
     divs = [dv for dv in na_first(cs.get("divisions")) if dv.get("teams")]
     d0 = divs[0] if divs else None
     cs_t = " &middot; ".join(x for x in [
@@ -225,18 +210,10 @@ def render(d, data_path=""):
     val_t = " &middot; ".join(x for x in [
         f"{len(evs)} events tracked" if evs else "",
         (f'top player <b>{e(tp.get("name"))}</b> ({float(tp.get("rating") or 0):.2f})' if tp else "")] if x)
-    rk, raid = wow.get("rankings") or {}, wow.get("raid") or {}
-    us, eu = (rk.get("us") or [None])[0], (rk.get("eu") or [None])[0]
-    wow_t = " &middot; ".join(x for x in [
-        e(raid.get("name")) if raid.get("name") else "",
-        (f'US #1 <b>{e(us.get("guild"))}</b> {e(us.get("progress"))}' if us else ""),
-        (f'EU #1 <b>{e(eu.get("guild"))}</b> {e(eu.get("progress"))}' if eu else "")] if x)
     cs2_card = card("cs2", "Counter-Strike 2", "ESEA League", cs_t,
                         [((d0.get("region") + " " + d0.get("division") + " standings") if d0 else "Standings", (d0 or {}).get("link") or ESEA_PAGE), ("ESEA League on FACEIT", ESEA_PAGE)])
     val_card = card("valorant", "Valorant", "Challengers / Game Changers", val_t,
                         [("NA event on vlr.gg" if na_ev else "Events on vlr.gg", (na_ev or {}).get("url") or "https://www.vlr.gg/events"), ("Results on vlr.gg", "https://www.vlr.gg/matches/results")])
-    wow_card = card("wow", "WoW Retail", "Mythic raid race", wow_t,
-                        [("US Rankings", rio_page(raid, "us")), ("EU Rankings", rio_page(raid, "eu"))])
     # Latest CS2 / ESEA NA results: today's NA slate when present, otherwise last night / latest NA finals.
     now_pt = datetime.now(PT)
     today = now_pt.date()
@@ -307,7 +284,7 @@ def render(d, data_path=""):
                  + "".join(rr) + "</tbody></table></div>" if rr else '<div class="empty">No NA matches scheduled yet today.</div>'),
                  "today-board")
     picks_box = na_picks_box(d, data_path) if data_path else ""
-    parts.append('<div class="gcards home-gcards">' + cs2_card + res_box + picks_box + val_card + wow_card + "</div>")
+    parts.append('<div class="gcards home-gcards">' + cs2_card + res_box + picks_box + val_card + "</div>")
 
     # side news (right rail only; no duplicate block in the main column)
     news = sorted((d.get("news") or {}).get("items") or [], key=lambda n: n.get("date") or "", reverse=True)
@@ -326,7 +303,7 @@ def render(d, data_path=""):
     side_na = "".join(side_na_items) or '<li class="note">No NA matches yet today.</li>'
     leaders = [f'{dv.get("region")} {dv.get("division")}: {dv["teams"][0].get("name")}' for dv in divs if dv.get("division") == "Advanced"][:3]
     desc = ("Esports Scoreboard - ESEA League CS2 standings and results" + (f" (leaders {', '.join(leaders)})" if leaders else "")
-            + ", Valorant tier-2 results, WoW Mythic raid race and esports news." + (f" Updated {upd}." if upd else ""))
+            + ", Valorant tier-2 results and esports news." + (f" Updated {upd}." if upd else ""))
     return "".join(parts), side, side_na, upd, desc
 
 
@@ -394,10 +371,8 @@ def check_page(page):
     else:
         if not well_formed(m.group(1)):
             probs.append("prerendered #view is not well-formed")
-        if m.group(1).count('class="std-header"') < 2 or m.group(1).count('class="gcard ') != 3:
-            probs.append("prerendered #view is missing sections (2 boxes + 3 game cards expected)")
-        if 'feat-wf' not in m.group(1):
-            probs.append("prerendered #view is missing the WoW Forever feature")
+        if m.group(1).count('class="std-header"') < 2 or m.group(1).count('class="gcard ') != 2:
+            probs.append("prerendered #view is missing sections (2 boxes + 2 game cards expected)")
         if re.search(r'href="#', m.group(1)):
             probs.append("prerendered #view contains #route links (need JavaScript)")
     return probs

@@ -7,7 +7,6 @@ Writes dist/spot.json + dist/spot.js (window.ESB_SPOT). Template text only, no i
   both teams must have played before). Biggest rank gap first.
 - Top fragger: most kills per division in matches with FACEIT scoreboards (tiebreak K/D).
 - Hottest streak: longest current CS2 win streak in tracked results (3+ wins).
-- WoW kills: Mythic boss kills dated in the period by the tracked US/EU top guilds (Raider.IO).
 Weeks are ISO weeks (Mon-Sun) in Pacific Time. A week is listed only if tracked results cover it
 fully (oldest tracked result is before the week began), plus the current week marked "so far".
 
@@ -107,23 +106,6 @@ def streaks(results, upto, n=5):
     return top[:n]
 
 
-def wow_kills(data, start, end):
-    raid = (data.get("wow") or {}).get("raid") or {}
-    bosses = raid.get("bosses") or []
-    out, total = [], 0
-    for reg, rows in ((data.get("wow") or {}).get("rankings") or {}).items():
-        for g in rows or []:
-            ks = [(i, ts(d)) for i, d in enumerate(g.get("kill_dates") or [])]
-            ks = [(i, t) for i, t in ks if t and start <= t < end]
-            if not ks:
-                continue
-            total += len(ks)
-            out.append({"guild": g.get("guild"), "region": reg, "realm_slug": g.get("realm_slug"), "realm": g.get("realm"), "url": g.get("url"), "progress": g.get("progress"),
-                        "kills": len(ks), "bosses": [bosses[i] for i, _ in sorted(ks, key=lambda x: x[1]) if i < len(bosses)], "last": max(t for _, t in ks).isoformat()})
-    out.sort(key=lambda g: (-g["kills"], g["last"]))
-    return {"raid": raid.get("name"), "kills": total, "guilds": out[:8]}
-
-
 RK = {"res": [], "avgs": {}}   # v6.2: filled by build() from ranking.py
 
 
@@ -139,7 +121,7 @@ def week_picks(start, end):
 def block(data, results, start, end):
     inp = [m for m in results if start <= ts(m["t"]) < end]
     return {"start": start.isoformat(), "end": end.isoformat(), "cs_matches": len(inp), "cs_with_scoreboards": sum(1 for m in inp if m.get("maps")),
-            "upsets": upsets(results, start, end)[:5], "fraggers": fraggers(results, start, end), "streaks": streaks(results, end), "wow": wow_kills(data, start, end), **week_picks(start, end)}
+            "upsets": upsets(results, start, end)[:5], "fraggers": fraggers(results, start, end), "streaks": streaks(results, end), **week_picks(start, end)}
 
 
 def week_start(dt):
@@ -169,7 +151,7 @@ def build(data, teams, now=None):
             break
         iso = ws.isocalendar()
         b = block(data, res, ws.astimezone(timezone.utc), min(we.astimezone(timezone.utc), now))
-        if b["cs_matches"] or b["wow"]["kills"]:
+        if b["cs_matches"]:
             out["weeks"].append({"id": f"{iso[0]}-w{iso[1]:02d}", "label": f"{ws:%b} {ws.day} - {(we - timedelta(days=1)):%b} {(we - timedelta(days=1)).day}, {(we - timedelta(days=1)).year}",
                                  "current": cur, **b})
         ws -= timedelta(days=7)
@@ -190,6 +172,7 @@ def merge_archive(sp, archive_dir, write=True):
                 try:
                     w = json.load(open(os.path.join(archive_dir, f), encoding="utf-8"))
                     if w.get("id") == f[:-5]:
+                        w.pop("wow", None)   # older archived weeks carried a retired section
                         old[w["id"]] = w
                 except (OSError, ValueError):
                     pass
@@ -228,7 +211,7 @@ def main(argv=None):
     open(os.path.join(dist, "spot.js"), "w", encoding="utf-8").write("window.ESB_SPOT = " + blob.replace("</", "<\\/") + ";\n")
     l7 = sp["last7"]
     print(f"[spotlight] last 7 days: {l7['cs_matches']} CS results, {len(l7['upsets'])} upsets, {len(l7['fraggers'])} division fraggers, "
-          f"{len(l7['streaks'])} streaks, {l7['wow']['kills']} WoW kills; {len(sp['weeks'])} roundup weeks")
+          f"{len(l7['streaks'])} streaks; {len(sp['weeks'])} roundup weeks")
     return 0
 
 

@@ -178,14 +178,8 @@ mark{background:var(--dz-accent-soft);color:inherit;border-radius:3px}
 
 /* ---------- home ---------- */
 .hub-intro{border:1px solid var(--dz-line)}
-.feat-wf,.wf-stand{background:var(--dz-surface);border:1px solid var(--dz-line);border-radius:var(--dz-r);color:var(--dz-ink);box-shadow:var(--dz-shadow)}
-.feat-wf-kicker{color:var(--dz-hl);font:700 11px var(--dz-body);letter-spacing:.08em}
-.feat-wf-title{color:var(--dz-ink);font:700 17px/1.2 var(--dz-head)}
-.feat-wf-body{color:var(--dz-muted);font:14px/1.45 var(--dz-body)}
-.feat-wf-btn{background:var(--dz-surface2);border:1px solid var(--dz-line);border-radius:999px;color:var(--dz-ink);font:600 14px var(--dz-body);padding:6px 14px}
-.feat-wf-btn:hover{background:var(--dz-accent-soft);border-color:var(--dz-accent)}
 .gcards{gap:var(--dz-gap);margin:0 0 var(--dz-gap)}
-.gcard,.gcard.g-valorant,.gcard.g-wow{background:var(--dz-surface);border:1px solid var(--dz-line);border-radius:var(--dz-r);overflow:hidden;box-shadow:var(--dz-shadow)}
+.gcard,.gcard.g-valorant{background:var(--dz-surface);border:1px solid var(--dz-line);border-radius:var(--dz-r);overflow:hidden;box-shadow:var(--dz-shadow)}
 .gc-head{background:transparent;padding:16px 16px 4px}
 .gc-name{color:var(--dz-ink);font:800 20px/1.15 var(--dz-head);text-shadow:none;letter-spacing:-.01em}
 .gc-sub{color:var(--dz-muted);font:600 11px var(--dz-body);letter-spacing:.06em}

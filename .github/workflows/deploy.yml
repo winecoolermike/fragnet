@@ -195,7 +195,7 @@ jobs:
           cp dist/index.html /tmp/index.nopages.html
           start=$(date +%s)
           if ! { python pages.py dist --og-cache .ogcache && python build_dist.py --check > /dev/null; }; then
-            rm -rf dist/team dist/player dist/match dist/cs2 dist/valorant dist/wow dist/news dist/og dist/sitemap.xml dist/robots.txt dist/api dist/llms.txt dist/llms-full.txt dist/og.png
+            rm -rf dist/team dist/player dist/match dist/cs2 dist/valorant dist/news dist/og dist/sitemap.xml dist/robots.txt dist/api dist/llms.txt dist/llms-full.txt dist/og.png
             cp /tmp/index.nopages.html dist/index.html
             echo "::warning::path pages failed - deploying the hash-only site"
           fi

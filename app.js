@@ -63,7 +63,7 @@
   function missRow() { return soon(); }
   function staleRow(src, reason, ts) { return ts ? '<div class="note upd-note">Last updated ' + fmt(ts, "short") + ".</div>" : ""; }
   var CREDIT = { cs: [["FACEIT", "https://www.faceit.com/en/cs2/league/ESEA%20League/a14b8616-45b9-4581-8637-4dfd0b5f6af8"]],
-    valorant: [["vlr.gg", "https://www.vlr.gg/"]], wow: [["Raider.IO", "https://raider.io/"]] };
+    valorant: [["vlr.gg", "https://www.vlr.gg/"]] };
   function srcLine(sec) {
     var cr = CREDIT[sec];
     if (!cr) {   // news: the publishers whose headlines are shown
@@ -84,8 +84,7 @@
   /* v4.0 navigation: game -> section tabs, segmented pickers, breadcrumbs */
   var SECTIONS = {
     cs2: { name: "Counter-Strike 2", short: "CS2", sub: "ESEA League", tabs: [["standings", "cs2", "Standings"], ["results", "cs2/results", "Results"], ["players", "cs2/players", "Top Players"], ["today", "cs2/today", "Matches Today", "Today"], ["ranking", "cs2/ranking", "ESB Ranking", "Ranking"], ["top20", "cs2/top20", "Top 20", "Top 20"], ["awards", "cs2/awards", "Awards", "Awards"], ["playoffs", "cs2/playoffs", "Playoffs", "Playoffs"]] },
-    valorant: { name: "Valorant", short: "Valorant", sub: "Challengers / Game Changers", tabs: [["events", "valorant/events", "Events"], ["results", "valorant/results", "Results"], ["players", "valorant/players", "Top Players"], ["premier", "valorant/premier", "Premier"]] },
-    wow: { name: "WoW Retail", short: "WoW", sub: "Mythic raid race", tabs: [["us", "wow/us", "US Rankings"], ["eu", "wow/eu", "EU Rankings"]] }
+    valorant: { name: "Valorant", short: "Valorant", sub: "Challengers / Game Changers", tabs: [["events", "valorant/events", "Events"], ["results", "valorant/results", "Results"], ["players", "valorant/players", "Top Players"], ["premier", "valorant/premier", "Premier"]] }
   };
   /* v4.5 path pages (e.g. team/cs2/<id>/): the route comes from <meta name="fragnet-route"> until a hash is set.
      Hash links on those pages resolve through <base> to the front page, so navigation stays the plain hash SPA. */
@@ -169,7 +168,6 @@
       return na(a) - na(b) || a - b;
     });
   }
-  function wowRegs(rks) { return Object.keys(rks || {}).sort(function (a, b) { return (a === "us" ? 0 : 1) - (b === "us" ? 0 : 1); }); }
   function divId(d) { return slug(d.region + "-" + d.division); }
   function valEvents() { return (D.valorant && D.valorant.events) || []; }
   function evId(i) {   // audit B10: stable id from the vlr.gg event URL (falls back to position)
@@ -180,8 +178,8 @@
   function newsItems() { return (D.news && D.news.items) || []; }
   /* news mix: on a game's pages that game's headlines first, elsewhere a round-robin across games (newest first within each) */
   function newsMix(n) {
-    var top = (curHash().replace(/^#/, "").split("/")[0] || "home"), pref = top === "cs2" ? "CS" : top === "valorant" ? "VAL" : (top === "wow" || top === "wow-forever") ? "WOW" : "";
-    var g = {}, order = ["CS", "VAL", "WOW", "ESPORTS"];
+    var top = (curHash().replace(/^#/, "").split("/")[0] || "home"), pref = top === "cs2" ? "CS" : top === "valorant" ? "VAL" : "";
+    var g = {}, order = ["CS", "VAL", "ESPORTS"];
     newsItems().forEach(function (i) { var t = String(i.tag || "ESPORTS").toUpperCase(); (g[t] = g[t] || []).push(i); if (order.indexOf(t) < 0) order.push(t); });
     Object.keys(g).forEach(function (t) {   // within a game, rotate sources
       var by = {}, ks = []; g[t].forEach(function (i) { if (!by[i.source]) { by[i.source] = []; ks.push(i.source); } by[i.source].push(i); });
@@ -201,15 +199,12 @@
       (up ? "Next tracked match: " + ext(up.m.url, shortEv(up.m.event || "") + (/TBD/.test(up.m.team1 + up.m.team2) ? "" : " (" + up.m.team1 + " vs " + up.m.team2 + ")")) + " on " + fmt(up.m.ts, "md") + " (PT)." : "New events show up here as soon as vlr.gg lists them.") + "</div>";
   }
   function valResults() { return (D.valorant && D.valorant.results) || []; }
-  function rioPage(raid, region) { return raid && raid.slug ? "https://raider.io/" + encodeURIComponent(raid.slug) + "/rankings/" + encodeURIComponent(region || "world") + "/mythic" : "https://raider.io/"; }
   /* ---------- detail-page links + lookups (v3.3) ---------- */
   function ilink(hash, text, cls) { return '<a href="#' + esc(hash) + '"' + (cls ? ' class="' + cls + '"' : "") + ">" + esc(text) + "</a>"; }
   function csTeamId(t) { if (!t) return ""; if (t.id) return t.id; var m = String(t.url || "").match(/\/teams\/([0-9a-f-]{36})$/i); return m ? m[1] : ""; }   // older data.json: id only in url
   function teamHash(t) { var id = csTeamId(t); return id ? "team/cs2/" + encodeURIComponent(id) : ""; }
   function playerHash(nick) { return "player/cs2/" + encodeURIComponent(nick); }
   function valHash(name) { return "team/val/" + slug(name); }
-  function guildRealm(g) { return g.realm_slug || slug(g.realm); }
-  function guildHash(region, g) { return "guild/" + region + "/" + encodeURIComponent(guildRealm(g)) + "/" + encodeURIComponent(g.guild); }
   function csTeamLink(t) { var h = teamHash(t); return h ? ilink(h, t.name) : ext(t.url, t.name); }
   function csPlayers() { return (D.cs && (D.cs.players && D.cs.players.length ? D.cs.players : D.cs.top_players)) || []; }
   /* v3.7.2: Main/Intermediate season stats live in the lazy teams.js ("players", compact rows in player_cols order) */
@@ -350,11 +345,6 @@
       if (slug(m.team1) === sl || slug(m.team2) === sl) { out.results.push(m); out.name = out.name || (slug(m.team1) === sl ? m.team1 : m.team2); }
     });
     return out;
-  }
-  function findGuild(region, realm, name) {
-    var rows = ((D.wow && D.wow.rankings) || {})[region] || [], n = String(name || "").toLowerCase();
-    for (var i = 0; i < rows.length; i++) if (guildRealm(rows[i]) === realm && String(rows[i].guild).toLowerCase() === n) return rows[i];
-    return null;
   }
   function kv(rows) {
     return '<div class="rankbox"><table class="tbl kv"><tbody>' + rows.filter(Boolean).map(function (r) {
@@ -1325,13 +1315,6 @@
     ((D.valorant && D.valorant.top_players) || []).forEach(function (p) {
       IDX.push({ g: "Valorant players", label: p.name, where: (p.team_name ? p.team_name + " · " : "") + "rating " + num(p.rating).toFixed(2), hash: valPHash(p.name), key: "", ext: "", text: p.name + " " + (p.team_name || "") });
     });
-    var rks = (D.wow && D.wow.rankings) || {};
-    wowRegs(rks).forEach(function (rg) {
-      (rks[rg] || []).forEach(function (g, i) {
-        var pg = Math.floor(i / PER_PAGE) + 1;
-        IDX.push({ g: "WoW guilds", label: g.guild + " - " + g.realm, where: rg.toUpperCase() + " #" + g.rank + " " + g.progress, hash: guildHash(rg, g), key: "", ext: g.url, text: [g.guild, g.realm].join(" ") });
-      });
-    });
     newsItems().forEach(function (n, i) {
       var pg = Math.floor(i / PER_PAGE) + 1;
       IDX.push({ g: "News", label: n.title, where: n.source + " " + fmt(n.date, "md"), hash: "news/all" + (pg > 1 ? "/p" + pg : ""), key: "n:" + i, ext: n.url, text: [n.title, n.source].join(" ") });
@@ -1386,7 +1369,7 @@
   }
   function spotHtml(b) {
     var out = "", cur = V6DIVS.indexOf(PICK_DIV) >= 0 ? PICK_DIV : "NA Advanced", reg = cur.split(" ")[0];
-    var upsAll = b.upsets || [], frAll = b.fraggers || [], stAll = b.streaks || [], w = b.wow || {};
+    var upsAll = b.upsets || [], frAll = b.fraggers || [], stAll = b.streaks || [];
     function inReg(divOrRegion) { return String(divOrRegion || "").indexOf(reg) === 0; }
     var ups = upsAll.filter(function (u) { return inReg(u.region); });
     var fr = frAll.filter(function (f) { return inReg(f.div); });
@@ -1402,12 +1385,6 @@
     out += '<h2 class="subhead">Hottest streak <span class="dim">(' + esc(reg) + ")</span></h2>" + (st.length ? st.slice(0, 3).map(function (x) {
       return '<div class="spot-line">' + tl(x) + ": " + x.n + ' wins in a row <span class="dim">' + esc(x.div) + "</span></div>";
     }).join("") : '<div class="empty">No ' + esc(reg) + " 3+ win streak this week yet." + (stAll.length ? ' Use the ' + other + " tab above for " + other + " results." : "") + "</div>");
-    if ((w.guilds || []).length) {
-      out += '<h2 class="subhead">WoW Mythic kills</h2>' + w.guilds.map(function (g) {
-        var rgn = g.region === "eu" ? "eu" : "us";
-        return '<div class="spot-line">' + ilink(guildHash(rgn, g), g.guild) + " (" + rgn.toUpperCase() + "): " + g.kills + " kill" + (g.kills === 1 ? "" : "s") + " &middot; " + esc((g.bosses || []).join(", ")) + " " + ext(g.url, "Raider.IO") + "</div>";
-      }).join("");
-    }
     return out;
   }
   function homeSpot() {
@@ -1415,7 +1392,7 @@
     var sp = spotX();
     if (!sp) { loadSpot(); return SP_STATE === "fail" ? "" : std("This Week", "", '<div class="empty loading-sp">Loading this week&hellip;</div>', "home-spot"); }
     var b = sp.last7 || {};
-    var intro = '<div class="infobox spot-intro">Last 7 days: ' + num(b.cs_matches) + " CS2 results tracked" + (num((b.wow || {}).kills) ? ", " + num((b.wow || {}).kills) + " WoW Mythic boss kills" : "") + ".</div>";
+    var intro = '<div class="infobox spot-intro">Last 7 days: ' + num(b.cs_matches) + " CS2 results tracked" + ".</div>";
     return std("This Week", '<a href="#roundup">weekly roundups &raquo;</a>', intro + picksHtml((sp.weeks || []).filter(function (w) { return w.current; })[0], true) + spotHtml(b), "home-spot");
   }
   /* v6.2 Player / Team of the Week (computed in spotlight.py via ranking.py; archived with the roundup week) */
@@ -1447,10 +1424,10 @@
       var n = +w.id.slice(-2), card = /^(potw|totw)-(.+)$/.exec(parts[1] || ""), cdiv = card && dkey(card[2]);
       if (cdiv) { PICK_DIV = cdiv; setCrumbs([["Weekly Roundups", "roundup"], [parts[0].toUpperCase(), "roundup/" + parts[0]], [cdiv + (card[1] === "potw" ? " Player" : " Team") + " of the Week"]]); }
       else setCrumbs([["Weekly Roundups", "roundup"], [w.label]]);
-      return std("Weekly Roundup :: " + esc(w.label), "week " + n, picksHtml(w) + '<div class="infobox">Week ' + n + (w.current ? " (so far)" : "") + ": " + num(w.cs_matches) + " CS2 results tracked (" + num(w.cs_with_scoreboards) + " with scoreboards) and " + num((w.wow || {}).kills) + " WoW Mythic boss kills by tracked guilds. " + esc(sp.upset_rule) + "</div>" + spotHtml(w) + '<div class="crumbs"><a href="#roundup">All roundups</a></div>');
+      return std("Weekly Roundup :: " + esc(w.label), "week " + n, picksHtml(w) + '<div class="infobox">Week ' + n + (w.current ? " (so far)" : "") + ": " + num(w.cs_matches) + " CS2 results tracked (" + num(w.cs_with_scoreboards) + " with scoreboards). " + esc(sp.upset_rule) + "</div>" + spotHtml(w) + '<div class="crumbs"><a href="#roundup">All roundups</a></div>');
     }
-    return std("Weekly Roundups", weeks.length + " weeks", weeks.length ? '<div class="rankbox"><table class="tbl"><thead><tr><th class="first">Week</th><th class="n">CS2 results</th><th class="n">WoW kills</th></tr></thead><tbody>' + weeks.map(function (w) {
-      return '<tr><td class="team">' + ilink("roundup/" + w.id, w.label + (w.current ? " (so far)" : "")) + '</td><td class="n">' + num(w.cs_matches) + '</td><td class="n">' + num((w.wow || {}).kills) + "</td></tr>";
+    return std("Weekly Roundups", weeks.length + " weeks", weeks.length ? '<div class="rankbox"><table class="tbl"><thead><tr><th class="first">Week</th><th class="n">CS2 results</th></tr></thead><tbody>' + weeks.map(function (w) {
+      return '<tr><td class="team">' + ilink("roundup/" + w.id, w.label + (w.current ? " (so far)" : "")) + '</td><td class="n">' + num(w.cs_matches) + "</td></tr>";
     }).join("") + '</tbody></table></div><div class="note">Roundups are built from the results this site still tracks; a week is listed once its results are fully covered.</div>' : '<div class="empty">No complete weeks tracked yet.</div>');
   }
   function safeGh(u) { return "#forums"; }
@@ -1887,18 +1864,18 @@
     return std("My Teams", f.length + " followed", body + list, "my-matches");
   }
   function noteRecent(r) {
-    if (["team", "player", "guild", "match"].indexOf(r.top) < 0) return;
+    if (["team", "player", "match"].indexOf(r.top) < 0) return;
     var h1 = $("#view .std-header h1"), name = h1 ? h1.textContent.trim() : "";
     if (!name || /not tracked|unavailable/i.test(name) || $("#view .loading")) return;
-    var h = curHash().replace(/^#/, ""), kind = { team: "team", player: "player", guild: "guild", match: "match" }[r.top];
-    var game = r.top === "guild" ? "WoW" : r.parts[0] === "val" ? "Valorant" : "CS2";
+    var h = curHash().replace(/^#/, ""), kind = { team: "team", player: "player", match: "match" }[r.top];
+    var game = r.parts[0] === "val" ? "Valorant" : "CS2";
     var rec = lsGet(LS.rec, []); if (!Array.isArray(rec)) rec = [];
     rec = [{ h: h, n: name.slice(0, 80), w: game + " " + kind }].concat(rec.filter(function (x) { return x && x.h !== h; })).slice(0, 8);
     lsSet(LS.rec, rec);
   }
   function recentHtml() {
     var rec = lsGet(LS.rec, []);
-    rec = Array.isArray(rec) ? rec.filter(function (x) { return x && typeof x.h === "string" && /^(team|player|guild|match)\//.test(x.h) && typeof x.n === "string"; }) : [];
+    rec = Array.isArray(rec) ? rec.filter(function (x) { return x && typeof x.h === "string" && /^(team|player|match)\//.test(x.h) && typeof x.n === "string"; }) : [];
     if (!rec.length) return "";
     return '<div class="sr-group recent"><div class="sr-h">Recently viewed <button type="button" class="rv-clear" title="Forget the recently viewed list in this browser">clear</button></div><ul class="sr-list">' + rec.map(function (x) {
       return '<li><a href="#' + esc(x.h) + '">' + esc(x.n) + '</a><span class="where">' + esc(x.w || "") + "</span></li>";
@@ -1907,7 +1884,7 @@
 
   /* ================= VIEWS ================= */
   function vHome() {
-    var s = D.cs && D.cs.season, raid = D.wow && D.wow.raid, tr = todayRows();
+    var s = D.cs && D.cs.season, tr = todayRows();
     function cnt(n, w) { return n + " " + w + (n === 1 ? "" : (w === "match" ? "es" : "s")); }
     function card(game, teaser, btns) {
       var g = SECTIONS[game];
@@ -1919,29 +1896,19 @@
     var csT = [todayCountLabel(tr) || (csN ? cnt(csN, "match") + " today" : s ? esc(s.name) : ""), liveTxt ? '<span class="live-b">' + liveTxt + "</span>" : "", d0 ? esc(d0.region + " " + d0.division) + " leader <b>" + esc(d0.teams[0].name) + "</b>" : ""].filter(Boolean).join(" &middot; ");
     var vN = tr.filter(function (r) { return r.g === "val"; }).length, tp = ((D.valorant || {}).top_players || [])[0], evs = valEvents();
     var vT = [vN ? cnt(vN, "match") + " today" : "", evs.length ? cnt(evs.length, "event") + " tracked" : "", tp ? "top player <b>" + esc(tp.name) + "</b> (" + num(tp.rating).toFixed(2) + ")" : ""].filter(Boolean).join(" &middot; ");
-    var rk = (D.wow && D.wow.rankings) || {}, us = (rk.us || [])[0], eu = (rk.eu || [])[0];
-    var wT = [raid ? esc(raid.name) : "", us ? "US #1 <b>" + esc(us.guild) + "</b> " + esc(us.progress) : "", eu ? "EU #1 <b>" + esc(eu.guild) + "</b> " + esc(eu.progress) : ""].filter(Boolean).join(" &middot; ");
     var cards = '<div class="gcards home-gcards">' +
       card("cs2", csT, [["Standings", csHome()], ["Results", "cs2/results"], ["Top Players", "cs2/players"], ["Matches Today", "cs2/today"]]) +
       homePredBox() +
       naHomeBoard() +
       card("valorant", vT, [["Events", "valorant/events"], ["Results", "valorant/results"], ["Top Players", "valorant/players"]]) +
-      card("wow", wT, [["US Rankings", "wow/us"], ["EU Rankings", "wow/eu"]]) + "</div>";
-    var intro = '<div class="infobox hub-intro">Amateur &amp; semi-pro esports: ESEA League CS2, Valorant Challengers and the WoW Mythic raid race. All times Pacific.</div>';
-    /* Featured: World of Warcraft: Forever (official Blizzard product; not Classic). Compact row so NA scores stay on the first screen. */
-    var wf = '<aside class="feat-wf compact" aria-label="Featured: WoW Forever">'
-      + '<div class="feat-wf-kicker">Featured</div>'
-      + '<div class="feat-wf-title">World of Warcraft: Forever</div>'
-      + '<p class="feat-wf-body">Reimagined Azeroth, separate from Retail Mythic rankings and not WoW Classic.</p>'
-      + '<div class="feat-wf-links">'
-      + '<a class="feat-wf-btn" href="#wow-forever">WoW Forever page</a>'
-      + '</div></aside>';
-    return std("Esports Scoreboard", "updated " + fmt(D.fetched_at, "short"), intro) + discordBox("home") + wf + cards + homeSpot() + myMatches("home");
+      "</div>";
+    var intro = '<div class="infobox hub-intro">Amateur &amp; semi-pro esports: ESEA League CS2, Valorant Challengers and Game Changers. All times Pacific.</div>';
+    return std("Esports Scoreboard", "updated " + fmt(D.fetched_at, "short"), intro) + discordBox("home") + cards + homeSpot() + myMatches("home");
   }
 
   function pageNotFound(parts) {   // audit2 A4: one real "Page not found" view for any unknown path
     setCrumbs([["Page not found"]]);
-    return std("Page not found", "404", '<div class="empty miss">There is no page at <b>/' + esc(parts.join("/")) + '</b>. Try the <a href="#home">front page</a>, <a href="#cs2">CS2</a>, <a href="#valorant">Valorant</a>, <a href="#wow">WoW Retail</a>, <a href="#wow-forever">WoW Forever</a> or <a href="#search/' + esc(encodeURIComponent(parts.join(" ").replace(/[-_]/g, " ").slice(0, 40))) + '">search</a>.</div>');
+    return std("Page not found", "404", '<div class="empty miss">There is no page at <b>/' + esc(parts.join("/")) + '</b>. Try the <a href="#home">front page</a>, <a href="#cs2">CS2</a>, <a href="#valorant">Valorant</a> or <a href="#search/' + esc(encodeURIComponent(parts.join(" ").replace(/[-_]/g, " ").slice(0, 40))) + '">search</a>.</div>');
   }
   function vCS2(parts) {
     var sub = parts[0];
@@ -2090,52 +2057,6 @@
       '<h2 class="subhead">' + esc(title) + "</h2>" + body;
   }
 
-  function vWow(parts) {
-    var sub = parts[0], page = pageOf(parts);
-    var w = D.wow || {}, rks = w.rankings || {}, regs = wowRegs(rks);
-    if (sub && regs.length && regs.indexOf(sub) < 0 && !/^p\d+$/.test(sub)) return pageNotFound(["wow"].concat(parts));
-    if (regs.indexOf(sub) < 0) sub = regs[0] || "us";
-    setCrumbs([["WoW", "wow"], [sub.toUpperCase() + " Rankings"]]);
-    var raid = w.raid;
-    var info = raid ? '<div class="infobox">Current raid: <b>' + esc(raid.name) + "</b> &middot; " + (raid.bosses || []).length + " bosses &middot; opened " + fmt(raid.starts_us, "md") +
-      ' (US)<br><span class="dim">' + esc((raid.bosses || []).join(" / ")) + "</span></div>" : "";
-    var rows = rks[sub] || [];
-    var pages = Math.max(1, Math.ceil(rows.length / PER_PAGE)); if (page > pages) page = pages;
-    var link = rioPage(raid, sub);
-    var base = "wow/" + sub;
-    var body = rows.length ? staleNote((w.rankings_meta || {})[sub]) + pager(rows.length, page, base) + '<div class="rankbox"><table class="tbl"><thead><tr><th class="first c" title="Raider.IO mythic progress rank">#</th><th>Guild</th><th class="hide-sm">Realm</th><th title="mythic bosses killed">Progress</th><th class="n" title="date of the most recent new Mythic boss kill (PT)">Last New Kill</th></tr></thead><tbody>' +
-      slicePage(rows, page).map(function (g) {
-        var full = raid && g.kills === (raid.bosses || []).length;
-        var fac = g.faction === "alliance" ? "ally" : g.faction === "horde" ? "horde" : "";
-        return '<tr class="' + medal(g.rank) + '" data-k="' + esc("w:" + sub + ":" + g.rank) + '">' + rk(g.rank) + '<td class="team ' + fac + '">' + ilink(guildHash(sub, g), g.guild) +
-          '</td><td class="hide-sm">' + esc(g.realm) + '</td><td class="' + (full ? "w" : "") + '">' + esc(g.progress) + '</td><td class="n">' + (g.last_first_kill ? fmt(g.last_first_kill, "md") : "&ndash;") + "</td></tr>";
-      }).join("") + "</tbody></table></div>" + pager(rows.length, page, base) +
-      '<div class="note">Guild names colored by faction (blue Alliance / red Horde). Dates in Pacific Time. ' + ext(link, "Full rankings on Raider.IO") + "</div>" : '<div class="empty">no rankings</div>';
-    return gameHead("wow", sub, "World of Warcraft :: Mythic Raid Progression") + srcLine("wow") + info +
-      '<h2 class="subhead">' + esc(sub.toUpperCase()) + " Mythic Rankings <small>top " + rows.length + "</small></h2>" + body;
-  }
-
-  function wowForeverNews() {
-    return newsItems().filter(function (n) {
-      if (String(n.tag || "").toUpperCase() !== "WOW") return false;
-      return /\bforever\b/i.test(String(n.title || "") + " " + String(n.url || ""));
-    });
-  }
-  function vWowForever() {
-    setCrumbs([["WoW Forever"]]);
-    var intro = '<div class="infobox">Blizzard&rsquo;s reimagined Azeroth &mdash; an ever-expanding adventure where the journey is the destination. This page is separate from Retail Mythic rankings and is not WoW Classic.</div>'
-      + '<div class="feat-wf-links">'
-      + ext("https://worldofwarcraft.blizzard.com/en-us/forever", "Official Forever page", "feat-wf-btn") + " "
-      + ext("https://us.forums.blizzard.com/en/wow/t/2360696", "Beta development notes", "feat-wf-btn alt")
-      + "</div>";
-    var stand = '<h2 class="subhead">Standings</h2><div class="empty wf-stand">Standings are not available yet. There is no public live-data source for WoW Forever guild or raid standings here. When one is published, it will appear on this page.</div>'
-      + '<div class="note">Retail Mythic raid rankings stay on the <a href="#wow">WoW Retail</a> page.</div>';
-    var items = wowForeverNews();
-    var news = '<h2 class="subhead">Headlines</h2>' + (items.length ? '<div class="listbox">' + items.map(function (n) {
-      return '<div class="item"><span class="tag ' + esc(slug(n.tag)) + '">' + esc(n.tag) + '</span><span class="when">' + (n.date ? fmt(n.date, "short") : "") + "</span>" + ext(n.url, n.title, "ttl") + '<span class="src">' + esc(n.source) + "</span></div>";
-    }).join("") + "</div>" : '<div class="empty">No WoW Forever headlines in the current news feed.</div>');
-    return std("World of Warcraft: Forever", "separate from Retail", intro) + stand + news;
-  }
   function vNews(parts) {
     var sub = parts[0], page = pageOf(parts);
     var items = newsItems().map(function (n, i) { n._i = i; return n; });
@@ -2169,7 +2090,7 @@
       while ((j = low.indexOf(ql, i)) >= 0) { out += esc(s.slice(i, j)) + "<mark>" + esc(s.slice(j, j + ql.length)) + "</mark>"; i = j + ql.length; }
       return out + esc(s.slice(i));
     }
-    var body = !ql ? '<div class="empty">Type in the search box (top right) &mdash; teams, players, guilds, headlines &mdash; and press GO.</div>' + recentHtml() :
+    var body = !ql ? '<div class="empty">Type in the search box (top right) &mdash; teams, players, headlines &mdash; and press GO.</div>' + recentHtml() :
       !hits.length ? '<div class="empty' + (lazyBusy ? ' loading">Searching all players&hellip;' : '">No matches for &ldquo;' + esc(q) + "&rdquo;.") + "</div>" :
       Object.keys(groups).map(function (g) {
         var rows = groups[g];
@@ -2181,7 +2102,7 @@
     return std("Search Results", ql ? hits.length + " match" + (hits.length === 1 ? "" : "es") + " for &ldquo;" + esc(q) + "&rdquo;" : "", '<div class="std-cap"></div>') + body;
   }
 
-  /* ----- detail pages: CS2 team / CS2 player / Valorant team / WoW guild ----- */
+  /* ----- detail pages: CS2 team / CS2 player / Valorant team ----- */
   function vTeamCS(id) {
     var f = findCsTeam(id), s = (D.cs && D.cs.season) || {};
     loadTeams(f ? f.d.region : "");
@@ -2329,30 +2250,6 @@
       '<div class="note">Round-weighted across the tracked Challengers / Game Changers events. Stats as published on vlr.gg &middot; ' + ext(link, "Profile on vlr.gg") + ' &middot; <a href="#valorant/players">Top players</a></div>';
   }
 
-  function vGuild(region, realm, name) {
-    var g = findGuild(region, realm, name), raid = (D.wow && D.wow.raid) || {};
-    if (!g) return notFound("Guild not tracked", "No guild &ldquo;" + esc(name) + "&rdquo; (" + esc(region.toUpperCase()) + " " + esc(realm) + ") in the current top " + (((D.wow || {}).rankings || {})[region] || []).length + " Mythic rankings.", '<a href="#wow">Raid rankings</a>');
-    var fac = g.faction === "alliance" ? "Alliance" : g.faction === "horde" ? "Horde" : "-";
-    var full = (raid.bosses || []).length && g.kills === raid.bosses.length;
-    var info = kv([
-      ["Realm", esc(g.realm)],
-      ["Region", esc(region.toUpperCase())],
-      ["Faction", '<span class="' + (g.faction === "alliance" ? "ally" : g.faction === "horde" ? "horde" : "") + '">' + esc(fac) + "</span>"],
-      ["Progress", '<span class="' + (full ? "w" : "") + '"><b>' + esc(g.progress) + "</b></span> " + esc(raid.name || "")],
-      ["Rank", "#" + num(g.rank) + " " + esc(region.toUpperCase()) + " Mythic (" + ilink("wow/" + region + (Math.ceil(num(g.rank) / PER_PAGE) > 1 ? "/p" + Math.ceil(num(g.rank) / PER_PAGE) : ""), "rankings") + ")"],
-      ["Last new kill", g.last_first_kill ? fmt(g.last_first_kill) : "&ndash;"]
-    ]);
-    var kd = g.kill_dates, bosses = raid.bosses || [];
-    var tbl = kd && kd.length ? '<div class="rankbox"><table class="tbl"><thead><tr><th class="first c">#</th><th>Boss (Mythic)</th><th class="n" title="first Mythic kill, Pacific Time">First kill</th></tr></thead><tbody>' +
-      bosses.map(function (b, i) {
-        return '<tr><td class="c">' + (i + 1) + '</td><td class="' + (kd[i] ? "w" : "dim") + '">' + esc(b) + '</td><td class="n">' + (kd[i] ? fmt(kd[i]) : '<span class="dim">not yet</span>') + "</td></tr>";
-      }).join("") + "</tbody></table></div>" : '<div class="empty">No boss kill dates in the current data.</div>';
-    var tl = tiles([["Progress", esc(g.progress), full ? "hi" : ""], [region.toUpperCase() + " rank", "#" + num(g.rank)], ["Faction", esc(fac)]]);
-    setCrumbs([["WoW", "wow"], [region.toUpperCase() + " Rankings", "wow/" + region], [g.guild]]);
-    return std(esc(g.guild), "WoW &middot; Mythic raid guild", tl + info) + '<h2 class="subhead">' + esc(raid.name || "Current raid") + " :: Boss Kills</h2>" + tbl +
-      '<div class="note">' + ext(g.url, "Guild profile on Raider.IO") + " &middot; kill dates from Raider.IO raid rankings, Pacific Time.</div>";
-  }
-
   /* ----- forums (v5.0): GitHub Discussions index ----- */
   function vForums() {
     setCrumbs([["Forums"]]);
@@ -2442,7 +2339,7 @@
 
   /* ----- site status (low-key page, linked only from the footer and About) ----- */
   function vStatus() {
-    var secs = [["cs", "Counter-Strike 2 / FACEIT"], ["valorant", "Valorant / vlr.gg"], ["wow", "World of Warcraft / Raider.IO"], ["news", "News (RSS)"]];
+    var secs = [["cs", "Counter-Strike 2 / FACEIT"], ["valorant", "Valorant / vlr.gg"], ["news", "News (RSS)"]];
     var st = D.status || [], c = { OK: 0, STALE: 0, MISS: 0 };
     st.forEach(function (s) { c[s.status] = (c[s.status] || 0) + 1; });
     var html = '<div class="infobox">Technical status of every data source in the latest update (' + fmt(D.fetched_at) + "): <b>" + c.OK + " OK</b>, <b>" + c.STALE + " STALE</b>, <b>" + c.MISS +
@@ -2468,22 +2365,21 @@
 
   /* ================= SIDEBARS / HEADER ================= */
   function renderGameNav() {
-    var games = ["cs2", "valorant", "wow"].map(function (g) {
+    var games = ["cs2", "valorant"].map(function (g) {
       var sc = SECTIONS[g];
       return '<details class="gn-item" data-gn="' + g + '"><summary><a href="#' + g + '">' + esc(sc.name) + '</a><span class="gn-caret" aria-hidden="true"></span></summary><ul class="gn-sub">' +
         sc.tabs.map(function (t) { return '<li><a href="#' + t[1] + '" data-sel="' + g + ":" + t[0] + '">' + esc(t[2]) + "</a></li>"; }).join("") + "</ul></details>";
     });
-    var cs = games[0], val = games[1], wow = games[2];
-    var wof = '<div class="gn-item" data-gn="wow-forever"><a href="#wow-forever">WoW Forever</a></div>';
+    var cs = games[0], val = games[1];
     var news = '<div class="gn-item" data-gn="news"><a href="#news">News</a></div>';
     var forum = '<div class="gn-item" data-gn="forums"><a href="#forums">Forums</a></div>';
     var about = '<div class="gn-item" data-gn="about"><a href="#about">About</a></div>';
     var preds = '<div class="gn-item" data-gn="predictions"><a href="#predictions">Predictions</a></div>';
-    $("#gamenav").innerHTML = cs + preds + val + wow + wof + '<div class="gn-sep"></div>' + news + forum + about;
+    $("#gamenav").innerHTML = cs + preds + val + '<div class="gn-sep"></div>' + news + forum + about;
   }
   function renderStatus() {
     if (!$("#data-status")) return;
-    var secs = [["cs", "CS2 / FACEIT"], ["valorant", "Valorant / vlr.gg"], ["wow", "WoW / Raider.IO"], ["news", "News RSS"]];
+    var secs = [["cs", "CS2 / FACEIT"], ["valorant", "Valorant / vlr.gg"], ["news", "News RSS"]];
     var st = D.status || [];
     var c = { OK: 0, STALE: 0, MISS: 0 };
     st.forEach(function (s) { c[s.status] = (c[s.status] || 0) + 1; });
@@ -2525,9 +2421,6 @@
     var bits = [];
     newsMix(10).forEach(function (i) { bits.push('<span class="it"><b>' + esc(i.source) + ":</b> " + ext(i.url, i.title) + "</span>"); });
     valResults().slice(0, 5).forEach(function (m) { bits.push('<span class="it"><b>VAL:</b> ' + esc(m.team1) + " " + esc(m.score1) + "-" + esc(m.score2) + " " + esc(m.team2) + "</span>"); });
-    var w = D.wow && D.wow.rankings;
-    if (w && w.us && w.us[0]) bits.push('<span class="it"><b>WoW:</b> US #1 ' + esc(w.us[0].guild) + " " + esc(w.us[0].progress) + "</span>");
-    if (w && w.eu && w.eu[0]) bits.push('<span class="it"><b>WoW:</b> EU #1 ' + esc(w.eu[0].guild) + " " + esc(w.eu[0].progress) + "</span>");
     csDivs().filter(function (d) { return d.teams && d.teams.length; }).forEach(function (d) {
       bits.push('<span class="it"><b>ESEA ' + esc(d.region + " " + d.division) + ":</b> " + esc(d.teams[0].name) + (d.teams[0].rank === "1" ? " leads" : " tied for the lead") + " (" + num(d.teams[0].w) + "-" + num(d.teams[0].l) + ")</span>");
     });
@@ -2552,7 +2445,7 @@
     var parts = h.split("/");
     return { top: parts[0] || "home", parts: parts.slice(1) };
   }
-  var TITLES = { home: "Front Page", cs2: "Counter-Strike 2 :: ESEA League", valorant: "Valorant :: Challengers / Game Changers", wow: "World of Warcraft :: Mythic Raid Progression", "wow-forever": "World of Warcraft: Forever", news: "News", forums: "Forums", roundup: "Weekly Roundups", recruiting: "Recruiting", search: "Search", about: "About", team: "Team", player: "Player", guild: "Guild", match: "Match", status: "Site status", predictions: "NA Predictions" };
+  var TITLES = { home: "Front Page", cs2: "Counter-Strike 2 :: ESEA League", valorant: "Valorant :: Challengers / Game Changers", news: "News", forums: "Forums", roundup: "Weekly Roundups", recruiting: "Recruiting", search: "Search", about: "About", team: "Team", player: "Player", match: "Match", status: "Site status", predictions: "NA Predictions" };
   function route() {
     var r = parseHash(), html;
     if (r.top === "team" && r.parts[0] === "cs2" && r.parts[1] && !/^[0-9a-f-]{36}$/i.test(r.parts[1])) {   // audit B10: readable slug-id8 team URLs
@@ -2567,8 +2460,6 @@
       switch (r.top) {
         case "cs2": html = vCS2(r.parts); break;
         case "valorant": html = vValorant(r.parts); break;
-        case "wow": html = vWow(r.parts); break;
-        case "wow-forever": html = vWowForever(); break;
         case "news": html = vNews(r.parts); break;
         case "forums": html = vForums(); break;
         case "roundup": html = vRoundup(r.parts); break;
@@ -2578,12 +2469,13 @@
         case "team": html = r.parts[0] === "val" ? vTeamVal(r.parts.slice(1).join("/")) : vTeamCS(r.parts.slice(1).join("/")); break;
         case "player": html = r.parts[0] === "val" ? vPlayerVal(r.parts.slice(1).join("/")) : vPlayerCS(r.parts.slice(1).join("/")); break;
         case "match": html = r.parts[0] === "val" ? vMatchVal(r.parts.slice(1).join("/")) : vMatchCS(r.parts.slice(1).join("/")); break;
-        case "guild": html = vGuild(r.parts[0] || "", r.parts[1] || "", r.parts.slice(2).join("/")); break;
         case "search": html = vSearch(r.parts.join("/")); break;
         case "status": html = vStatus(); break;
         case "status-box": r.top = "status"; html = vStatus(); break;
         case "notfound": html = pageNotFound(r.parts); break;
-        default: r.top = "home"; html = vHome();
+        default:   // unknown or retired pages (old removed sections too) land on the front page
+          if (r.top && r.top !== "home") { try { history.replaceState(null, "", "#home"); } catch (e) {} }
+          r.top = "home"; html = vHome();
       }
     } catch (e) {
       if (window.console) console.warn("Esports Scoreboard: could not render view", e);
@@ -2591,7 +2483,7 @@
     }
     if (r.top !== "home") {
       var tmp = document.createElement("div"); tmp.innerHTML = html;
-      var th = tmp.querySelector(".std-header h1"), gm = { player: 1, team: 1, guild: 1, match: 1 };
+      var th = tmp.querySelector(".std-header h1"), gm = { player: 1, team: 1, match: 1 };
       html = crumbHtml(CRUMB || [[gm[r.top] && th ? th.textContent : TITLES[r.top] || (th ? th.textContent : "Page")]]) + html;
     }
     if ((r.top === "team" || r.top === "player" || r.top === "match") && html.indexOf('class="miss"') < 0 && html.indexOf('class="empty loading"') < 0) html += (r.top === "team" && r.parts[0] === "cs2" ? rankLine(r.parts[1]) : "") + (r.top === "player" && r.parts[0] === "cs2" ? ratingLine(r.parts[1]) : "") + (r.top === "team" ? teamExtraBox(r.parts) : "") + commentsBox(r.top + "/" + r.parts.join("/"));
@@ -2613,7 +2505,7 @@
     spec = spec.replace(/\s*::\s*Esports Scoreboard$/, "");
     document.title = r.top === "home" ? "Esports Scoreboard :: Esports League Tracker" : (spec ? spec + " :: " : "") + "Esports Scoreboard";
     try { var lb = liveLabel(todayRows()); if (lb) document.title = "(" + lb.replace(/LIVE/g, "live") + ") " + document.title; } catch (e) {}
-    var navTop = r.top === "search" ? "" : (r.top === "player" || r.top === "match" || r.top === "team") && r.parts[0] !== "val" ? "cs2" : r.top === "team" || r.top === "player" || r.top === "match" ? "valorant" : r.top === "guild" ? "wow" : r.top;
+    var navTop = r.top === "search" ? "" : (r.top === "player" || r.top === "match" || r.top === "team") && r.parts[0] !== "val" ? "cs2" : r.top === "team" || r.top === "player" || r.top === "match" ? "valorant" : r.top;
     $$("[data-nav]").forEach(function (a) { var on = a.dataset.nav === navTop; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     $$("[data-gn]").forEach(function (a) { a.classList.toggle("on", a.dataset.gn === navTop); });
     $$("[data-sel]").forEach(function (a) { a.classList.toggle("on", a.dataset.sel === CUR_SEC); });
@@ -2706,7 +2598,6 @@
     $("#hdr-upd").textContent = "updated " + fmt(D.fetched_at, "short");
     initTheme();
     $("#foot-fetched").textContent = "updated " + fmt(D.fetched_at);
-    var ql = $("#ql-rio"); if (ql && D.wow && D.wow.raid) ql.href = rioPage(D.wow.raid, "world");
     [renderGameNav, renderStatus, renderSideNews, renderSideForum, renderSideNa, renderTicker, renderDiscordFoot, renderPinned, renderBar, offlineNote].forEach(function (fn) { try { fn(); } catch (e) { if (window.console) console.warn("Esports Scoreboard: sidebar render failed", e); } });
     window.addEventListener("hashchange", function () {
       clearTimeout(tmr); route(); renderSideForum(); try { renderSideNews(); } catch (e) {}
