@@ -97,14 +97,14 @@ def numword(n):
     return {2: "two", 3: "three", 4: "four", 5: "five"}.get(int(n), str(n))
 
 
-def season_path(dist):
+def season_path(dist, name="esea-s59-matches.json"):
     root = os.path.dirname(os.path.abspath(dist))
     here = os.path.abspath(os.path.dirname(__file__))
     for p in (
-        os.path.join(dist, "esea-s59-matches.json"),
-        os.path.join(root, "data", "esea-s59-matches.json"),
-        os.path.join(here, "data", "esea-s59-matches.json"),
-        os.path.join(os.path.dirname(here), "data", "esea-s59-matches.json"),
+        os.path.join(dist, name),
+        os.path.join(root, "data", name),
+        os.path.join(here, "data", name),
+        os.path.join(os.path.dirname(here), "data", name),
     ):
         if os.path.isfile(p):
             return p
@@ -704,7 +704,8 @@ def map_records(finished, tid, before=None):
     return rec
 
 
-def rated_players(players, ratings, tid, region, division, roster_nicks, k=3):
+def rated_players(players, ratings, tid, region, division, roster_nicks, k=3, min_rounds=None):
+    min_rounds = min_rounds or MIN_ROUNDS
     nicks = {str(n).lower() for n in roster_nicks if n}
     seen, out = set(), []
     for p in players:
@@ -716,7 +717,7 @@ def rated_players(players, ratings, tid, region, division, roster_nicks, k=3):
             continue
         rt = ratings.get(f"{nick}|{region}|{division}")
         rounds = int(p.get("rounds") or 0)
-        if rt is None or rounds < MIN_ROUNDS:
+        if rt is None or rounds < min_rounds:
             continue
         seen.add(nick)
         kd = p.get("kd")
@@ -735,7 +736,504 @@ def pct_word(p):
     return "a narrow pick in a near coin flip"
 
 
-def deep_record(m, finished, table, esb, pred, players, ratings, rank, places, reasons):
+# ---------------------------------------------------------------------------
+# v5.23 stories: a short headline, a 2-3 sentence "story of the match", player roles, the key matchup
+# and storylines. Every number comes from tracked results and the per-player season stats (pstats.py);
+# a claim is only made when its minimum sample is met, otherwise the sentence is simply left out.
+# ---------------------------------------------------------------------------
+STORY_MIN_ROUNDS = 100        # ~4 maps of tracked rounds before a player gets a role or a matchup line
+ROLE_MIN_TEAM = 3             # players with full stats a team needs before role lines are written for it
+STREAK_MIN = 3                # win / loss streak worth a line (played matches only, forfeits ignored)
+FORM_MIN = 4                  # played matches each team needs before two forms are compared
+ROLE_CUTS = {                 # this season's NA numbers: roughly the top quarter of players with 150+ rounds
+    "awp_kills": 25, "awp_share": 0.30,          # sniper kills, and their share of the player's kills
+    "entry_att": 25, "entry_rate": 0.22,         # opening duels, and opening duels per round
+    "clutch_att": 8, "clutch_wins": 4, "clutch_rate": 0.40,   # 1v1 + 1v2 clutches
+    "util_dmg": 5.5, "util_flash": 0.50,         # utility damage per round, enemies flashed per round
+}
+HOT_MIN_ROUNDS, HOT_BASE_ROUNDS = 60, 120        # rounds in the last 3 matches / in the season before them
+HOT_ADR, HOT_KD = 10.0, 0.15                     # swing needed in ADR points and in K/D
+
+
+def join_and(parts):
+    parts = [p for p in parts if p]
+    if len(parts) <= 2:
+        return " and ".join(parts)
+    return ", ".join(parts[:-1]) + ", and " + parts[-1]
+
+
+def pctf(a, b):
+    return int(round(100.0 * a / b)) if b else 0
+
+
+def map_names(m):
+    out = []
+    for y in (m or {}).get("maps") or []:
+        n = y.get("map") if isinstance(y, dict) else (y[0] if y else None)
+        if n:
+            out.append(str(n))
+    return out
+
+
+def pt_date(ts):
+    d = iso(ts)
+    return d.astimezone(PT).strftime("%b %-d") if d else ""
+
+
+class SeasonPool:
+    """Player numbers for the story code, built from what the site already has:
+    season totals (teams.json / data.json players), ESB ratings, the per-player season stats archive (pstats.py)
+    and the per-map scoreboards of the recent finished matches in data.json (last-3-match form).
+    players(tid, region, division, roster_nicks) -> [player dict]."""
+
+    def __init__(self, players, ratings, pstats=None, recent=None):
+        self.players, self.ratings = players or [], ratings or {}
+        self.ps = pstats or {}          # (nick lower, region, division) -> {col: value}
+        self.recent = recent or {}      # (team id, nick lower) -> [{t, mid, rounds, k, d, adr, hs}] oldest first
+
+    @staticmethod
+    def pstats_index(archive):
+        out = {}
+        cols = (archive or {}).get("cols") or []
+        for key, r in ((archive or {}).get("rows") or {}).items():
+            try:
+                _pid, region, division = key.split("|", 2)
+            except ValueError:
+                continue
+            d = dict(zip(cols, r[1:]))
+            k = (str(r[0]).lower(), region, division)
+            if k not in out or d.get("rnd", 0) > out[k].get("rnd", 0):
+                out[k] = d
+        return out
+
+    @staticmethod
+    def recent_index(finished):
+        """Per-player lines (one per finished series) from the map scoreboards kept in data.json."""
+        out = {}
+        for m in finished:
+            if is_ff(m) or not m.get("maps"):
+                continue
+            acc = {}
+            for side, key in ((1, "p1"), (2, "p2")):
+                tid = (m.get("t%d" % side) or {}).get("id")
+                for mp in m["maps"]:
+                    if not isinstance(mp, dict) or not mp.get(key):
+                        continue
+                    try:
+                        rounds = int(mp.get("s1")) + int(mp.get("s2"))
+                    except (TypeError, ValueError):
+                        continue
+                    for row in mp[key]:
+                        try:
+                            nick, k, d, adr, hs = row[0], float(row[1]), float(row[2]), float(row[3]), float(row[4])
+                        except (TypeError, ValueError, IndexError):
+                            continue
+                        a = acc.setdefault((tid, str(nick).lower()), {"rounds": 0, "k": 0.0, "d": 0.0, "adrr": 0.0, "hsr": 0.0})
+                        a["rounds"] += rounds; a["k"] += k; a["d"] += d; a["adrr"] += adr * rounds; a["hsr"] += hs * rounds
+            for key, a in acc.items():
+                if a["rounds"] > 0:
+                    out.setdefault(key, []).append({"t": m.get("t"), "mid": m.get("id"), "rounds": a["rounds"], "k": a["k"], "d": a["d"],
+                                                    "adr": a["adrr"] / a["rounds"], "hs": a["hsr"] / a["rounds"]})
+        for v in out.values():
+            v.sort(key=lambda x: str(x["t"]))
+        return out
+
+    def team_players(self, tid, region, division, roster_nicks):
+        nicks = {str(n).lower() for n in roster_nicks if n}
+        seen, out = set(), []
+        for p in self.players:
+            nick = p.get("nick")
+            if not nick or nick in seen:
+                continue
+            mine = p.get("team_id") == tid or (not p.get("team_id") and str(nick).lower() in nicks and p.get("region") == region and p.get("division") == division)
+            if not mine:
+                continue
+            rounds = int(p.get("rounds") or 0)
+            if rounds < MIN_ROUNDS:
+                continue
+            seen.add(nick)
+            q = {"nick": nick, "rounds": rounds, "kills": float(p.get("kills") or 0), "deaths": float(p.get("deaths") or 0),
+                 "adr": float(p.get("adr") or 0), "hs": float(p.get("hs") or 0), "mp": int(p.get("matches") or 0),
+                 "rating": self.ratings.get(f"{nick}|{region}|{division}"),
+                 "recent": self.recent.get((tid, str(nick).lower())) or []}
+            ps = self.ps.get((str(nick).lower(), region, division))
+            if ps:
+                q.update({c: ps.get(c, 0) for c in ("c1a", "c1w", "c2a", "c2w", "ec", "ew", "ud", "ef", "sn")})
+                q["k3p"] = ps.get("k3", 0) + ps.get("k4", 0) + ps.get("k5", 0)
+                q["has_ps"] = ps.get("rnd", 0) >= rounds * 0.8     # the extra stats must cover (nearly) all the tracked rounds
+            out.append(q)
+        out.sort(key=lambda x: -x["rounds"])
+        return out
+
+
+def regulars(pool):
+    return [p for p in pool if p["rounds"] >= STORY_MIN_ROUNDS]
+
+
+def best_rated(pool):
+    rows = [p for p in regulars(pool) if p.get("rating") is not None]
+    rows.sort(key=lambda x: (-float(x["rating"]), -x["rounds"]))
+    return rows[0] if rows else None
+
+
+def find_roles(pool):
+    """{'awp'|'entry'|'clutch'|'util': player} - one role per player, strongest claims first. Needs full stats."""
+    c = ROLE_CUTS
+    rs = [p for p in regulars(pool) if p.get("has_ps")]
+    if len(rs) < ROLE_MIN_TEAM:
+        return {}
+    taken, roles = set(), {}
+
+    def take(role, cands, key):
+        cands = [p for p in cands if p["nick"] not in taken]
+        if cands:
+            best = max(cands, key=key)
+            roles[role] = best
+            taken.add(best["nick"])
+
+    take("awp", [p for p in rs if p["sn"] >= c["awp_kills"] and p["kills"] > 0 and p["sn"] / p["kills"] >= c["awp_share"]], lambda p: p["sn"])
+    take("entry", [p for p in rs if p["ec"] >= c["entry_att"] and p["ec"] / p["rounds"] >= c["entry_rate"]], lambda p: p["ec"] / p["rounds"])
+    take("clutch", [p for p in rs if p["c1a"] + p["c2a"] >= c["clutch_att"] and p["c1w"] + p["c2w"] >= c["clutch_wins"]
+                    and (p["c1w"] + p["c2w"]) / (p["c1a"] + p["c2a"]) >= c["clutch_rate"]],
+         lambda p: (p["c1w"] + p["c2w"], (p["c1w"] + p["c2w"]) / (p["c1a"] + p["c2a"])))
+    take("util", [p for p in rs if p["ud"] / p["rounds"] >= c["util_dmg"] or p["ef"] / p["rounds"] >= c["util_flash"]],
+         lambda p: max(p["ud"] / p["rounds"] / c["util_dmg"], p["ef"] / p["rounds"] / c["util_flash"]))
+    return roles
+
+
+def role_line(role, p, mid, tag):
+    n = p["nick"]
+    if role == "awp":
+        tmpl = [f"{n} is the AWPer: {int(p['sn'])} of the {int(p['kills'])} kills this season came with a sniper rifle ({pctf(p['sn'], p['kills'])}%).",
+                f"{n} carries the sniper rifle, with {int(p['sn'])} sniper kills out of {int(p['kills'])} ({pctf(p['sn'], p['kills'])}% of {poss(n)} kills).",
+                f"The team's AWPer is {n}, who has {int(p['sn'])} sniper kills this season, {pctf(p['sn'], p['kills'])}% of all {poss(n)} kills."]
+    elif role == "entry":
+        t = f"{int(p['ec'])} opening duels"
+        tmpl = [f"{n} is the entry fragger, taking {t} and winning {int(p['ew'])} of them ({pctf(p['ew'], p['ec'])}%).",
+                f"{n} goes in first: {t} this season, {int(p['ew'])} won ({pctf(p['ew'], p['ec'])}%).",
+                f"Up front it is {n}, who has played {t} and come out ahead in {pctf(p['ew'], p['ec'])}% of them."]
+    elif role == "clutch":
+        w, a = int(p["c1w"] + p["c2w"]), int(p["c1a"] + p["c2a"])
+        tmpl = [f"{n} is the clutch player, winning {w} of {a} 1v1 and 1v2 situations ({pctf(w, a)}%).",
+                f"When it comes down to the last players alive, {n} has won {w} of {a} 1v1 and 1v2 clutches ({pctf(w, a)}%).",
+                f"{n} closes rounds out, with {w} clutches won from {a} tries in 1v1 and 1v2 spots."]
+    else:
+        ud, ef = p["ud"] / p["rounds"], p["ef"] / p["rounds"]
+        tmpl = [f"{n} does the utility work: {ud:.1f} utility damage and {ef:.2f} enemies flashed per round.",
+                f"{n} is the utility player, averaging {ud:.1f} utility damage per round and {ef:.2f} enemies flashed.",
+                f"Grenades are {poss(n)} job, with {ud:.1f} utility damage per round and {ef:.2f} enemies flashed per round."]
+    return pick(mid, f"role:{role}:{tag}", tmpl)
+
+
+def streak_info(form):
+    s = streak_of(form)
+    return s if s and s[1] >= STREAK_MIN else None
+
+
+def swing_of(p, last3_ids, team_last_ids=None):
+    """Hot / cold: the player's last 3 team matches against his season before them. None unless every sample minimum is met."""
+    lines = {x["mid"]: x for x in p.get("recent") or []}
+    if len(last3_ids) < 3 or any(i not in lines for i in last3_ids):
+        return None
+    last = [lines[i] for i in last3_ids]
+    lr = sum(x["rounds"] for x in last)
+    base_r = p["rounds"] - lr
+    if lr < HOT_MIN_ROUNDS or base_r < HOT_BASE_ROUNDS:
+        return None
+    k3, d3 = sum(x["k"] for x in last), sum(x["d"] for x in last)
+    adr3 = sum(x["adr"] * x["rounds"] for x in last) / lr
+    bk, bd = p["kills"] - k3, p["deaths"] - d3
+    badr = (p["adr"] * p["rounds"] - adr3 * lr) / base_r
+    if bk <= 0 or bd <= 0:
+        return None
+    kd3, kdb = k3 / max(d3, 1), bk / max(bd, 1)
+    dadr, dkd = adr3 - badr, kd3 - kdb
+    if dadr >= HOT_ADR and dkd >= HOT_KD:
+        kind = "hot"
+    elif dadr <= -HOT_ADR and dkd <= -HOT_KD:
+        kind = "cold"
+    else:
+        return None
+    return {"kind": kind, "nick": p["nick"], "adr3": adr3, "kd3": kd3, "adrb": badr, "kdb": kdb, "d": abs(dadr)}
+
+
+def meeting_info(x, a_id, A, B):
+    """One earlier played meeting: winner / loser names, score (winner first), map for a best of 1, date."""
+    t1 = (x.get("t1") or {}).get("id")
+    a_won = (x.get("winner") == 1) == (t1 == a_id)
+    try:
+        s1, s2 = int(x.get("s1")), int(x.get("s2"))
+    except (TypeError, ValueError):
+        return None
+    hi, lo = max(s1, s2), min(s1, s2)
+    mp = map_names(x)
+    return {"w": A if a_won else B, "l": B if a_won else A, "a_won": a_won, "score": f"{hi}-{lo}", "bo": int(x.get("bo") or 1),
+            "map": mp[0] if len(mp) == 1 and int(x.get("bo") or 1) == 1 else "", "date": pt_date(x.get("t"))}
+
+
+def common_map_edge(ra, rb, min_n=3):
+    """A map both teams have played >= min_n times where one side is clearly ahead: (map, (w,n) a, (w,n) b) or None."""
+    best = None
+    for k in set(ra) & set(rb):
+        a, b = ra[k], rb[k]
+        if a["n"] >= min_n and b["n"] >= min_n:
+            gap = a["w"] / a["n"] - b["w"] / b["n"]
+            if abs(gap) >= 0.4 and (best is None or abs(gap) > best[0]):
+                best = (abs(gap), k, (a["w"], a["n"]), (b["w"], b["n"]), gap > 0)
+    return best
+
+
+def build_story(m, F, U, fa_, fu_, pf, pu, pts_f, pts_u, pl_f, pl_u, roles_f, roles_u, hot, h2h_rows, a_id, A, B,
+                maps_f, maps_u, fav_is_a, pct, places):
+    """Storylines (each only when true) -> list of dict(kind, pri, head, lead, line, short)."""
+    mid = m["id"]
+    items = []
+    form_f = [x["r"] for x in fa_ if not x["ff"]]
+    form_u = [x["r"] for x in fu_ if not x["ff"]]
+    # --- rematch
+    played = [x for x in h2h_rows if not is_ff(x)]
+    if played:
+        last = meeting_info(played[-1], a_id, A, B)
+        if last:
+            n = len(played)
+            if n == 1:
+                where = f" on {last['map']}" if last["map"] else ""
+                lead = pick(mid, "rm1", [
+                    f"These two have met once this season, and {last['w']} won it {last['score']}{where} on {last['date']}.",
+                    f"It is a rematch of {last['date']}, when {last['w']} beat {last['l']} {last['score']}{where}.",
+                    f"{last['l']} have a score to settle: {last['w']} took the first meeting {last['score']}{where} on {last['date']}."])
+                head = pick(mid, "rmh", [f"Rematch: {last['w']} beat {last['l']} {last['score']} last time",
+                                         f"{last['l']} look for revenge after a {last['score']} loss to {last['w']}"])
+            else:
+                aw = sum(1 for x in played if (meeting_info(x, a_id, A, B) or {}).get("a_won"))
+                lead_n = f"{A if aw > n - aw else B} lead the season series {max(aw, n - aw)}-{min(aw, n - aw)}" if aw != n - aw else f"the season series is tied {aw}-{n - aw}"
+                lead = pick(mid, "rmn", [
+                    f"This is their {ordinal(n + 1)} meeting of the season, and {lead_n}; {last['w']} won the latest one {last['score']} on {last['date']}.",
+                    f"They have already played {'twice' if n == 2 else numword(n) + ' times' if n < 6 else str(n) + ' times'} this season: {lead_n}, with {last['w']} taking the most recent {last['score']} on {last['date']}."])
+                head = f"Meeting number {n + 1}: {lead_n}"
+            items.append({"kind": "rematch", "pri": 80, "head": head, "lead": lead, "line": "Rematch. " + lead, "short": "the earlier meeting"})
+    # --- streaks (each side)
+    for name, form, other in ((F, form_f, U), (U, form_u, F)):
+        s = streak_info(form)
+        if not s:
+            continue
+        kind, n = s
+        if kind == "W":
+            lead = pick(mid, f"st{name}", [f"{name} come in on a {n}-match win streak.", f"{name} have won {n} played matches in a row.",
+                                           f"{name} are riding {numword(n) if n < 6 else n} straight wins."])
+            head = pick(mid, f"sth{name}", [f"{name} bring a {n}-match win streak into the game", f"{n} straight wins for {name}: can {other} stop it?"])
+            items.append({"kind": "streak", "pri": 50 + 5 * min(n, 5), "head": head, "lead": lead, "line": "Streak. " + lead, "short": f"a {n}-match win streak", "team": name, "n": n, "w": True})
+        else:
+            lead = pick(mid, f"sl{name}", [f"{name} have lost {n} played matches in a row.", f"{name} are looking to end a {n}-match losing streak.",
+                                           f"{name} come in on {numword(n) if n < 6 else n} straight losses."])
+            head = pick(mid, f"slh{name}", [f"{name} try to end a {n}-match losing run", f"{name} are {n} losses deep going into this one"])
+            items.append({"kind": "streak", "pri": 45 + 5 * min(n, 5), "head": head, "lead": lead, "line": "Streak. " + lead, "short": "", "team": name, "n": n, "w": False})
+    # --- hot / cold players
+    for sw in hot:
+        who, team = sw["nick"], sw["team"]
+        lead = (pick(mid, f"hot{who}", [
+            f"{who} has been the hottest hand for {team}, averaging {sw['adr3']:.0f} ADR and a {sw['kd3']:.2f} K/D over the last three matches against {sw['adrb']:.0f} and {sw['kdb']:.2f} before that.",
+            f"Over the last three matches {who} is up to {sw['adr3']:.0f} ADR and a {sw['kd3']:.2f} K/D, well above the {sw['adrb']:.0f} ADR and {sw['kdb']:.2f} K/D from earlier this season."])
+                if sw["kind"] == "hot" else
+                pick(mid, f"cold{who}", [
+            f"{who} is in a slump for {team}: {sw['adr3']:.0f} ADR and a {sw['kd3']:.2f} K/D over the last three matches, down from {sw['adrb']:.0f} and {sw['kdb']:.2f} earlier in the season.",
+            f"{team} need more from {who}, who has fallen to {sw['adr3']:.0f} ADR and a {sw['kd3']:.2f} K/D over the last three matches after {sw['adrb']:.0f} and {sw['kdb']:.2f} before that."]))
+        head = (f"{who} is running hot for {team}: {sw['adr3']:.0f} ADR over the last three" if sw["kind"] == "hot"
+                else f"{poss(team)} {who} has cooled off: {sw['adr3']:.0f} ADR over the last three")
+        items.append({"kind": sw["kind"], "pri": 62 if sw["kind"] == "hot" else 55, "head": head, "lead": lead,
+                      "line": ("Form watch. " if sw["kind"] == "hot" else "Cold streak. ") + lead,
+                      "short": f"a hot {who}" if sw["kind"] == "hot" else "", "team": team, "nick": who})
+    # --- upset alert: the lower rated team (by ESB points) has an edge somewhere
+    if pts_f is not None and pts_u is not None and pts_f > pts_u:
+        edges = []                      # (short phrase, verb phrase that follows the underdog's name)
+        nf = sum(1 for r in form_f); nu = sum(1 for r in form_u)
+        if nf >= FORM_MIN and nu >= FORM_MIN:
+            wf, wu = form_f.count("W"), form_u.count("W")
+            if wu / nu - wf / nf >= 0.25:
+                edges.append(("better recent form", f"have won {wu} of their last {nu} played matches ({F} {wf} of {nf})"))
+        su = streak_info(form_u)
+        if su and su[0] == "W" and not (streak_info(form_f) and streak_info(form_f)[0] == "W"):
+            edges.append((f"a {su[1]}-match win streak", f"are on a {su[1]}-match win streak"))
+        if played:
+            lm = meeting_info(played[-1], a_id, A, B)
+            if lm and lm["w"] == U:
+                edges.append(("the earlier meeting", f"won the last meeting {lm['score']}"))
+        if pu and pf and pu.get("rating") is not None and pf.get("rating") is not None and float(pu["rating"]) - float(pf["rating"]) >= 0.05:
+            edges.append(("the better rated star", f"have the better rated star, {pu['nick']} at {float(pu['rating']):.2f} against {poss(pf['nick'])} {float(pf['rating']):.2f}"))
+        ce = common_map_edge(maps_f, maps_u)
+        if ce and not ce[4]:    # fav-side gap < 0 -> underdog ahead on that map
+            gap, mp, (fw, fn), (uw, un), _ = ce
+            edges.append((f"an edge on {mp}", f"are {uw}-{un - uw} on {mp} where {F} are {fw}-{fn - fw}"))
+        hh = next((h for h in hot if h["kind"] == "hot" and h["team"] == U), None)
+        if hh:
+            edges.append((f"a hot {hh['nick']}", f"have a hot {hh['nick']}, averaging {hh['adr3']:.0f} ADR over the last three matches (up from {hh['adrb']:.0f})"))
+        if edges:
+            names = " and ".join(e[0] for e in edges[:2])
+            c2 = join_and([e[1] for e in edges[:2]])
+            c3 = join_and([e[1] for e in edges[:3]])
+            gap = int(round(pts_f - pts_u))
+            lead = pick(mid, "up", [
+                f"Do not sleep on {U}, who {c2}.",
+                f"{U} have the edge in places: they {c2}.",
+                f"On paper {F} are {gap} ESB points better, but {U} {c2}."])
+            line = "Upset alert. " + pick(mid, "upl", [
+                f"{F} lead on ESB points by {gap}, yet {U} {c3}.",
+                f"{U} are the lower rated team by {gap} ESB points, but they {c3}.",
+                f"{F} are ahead by {gap} ESB points. {U} answer with this: they {c3}."])
+            head = pick(mid, "uph", [f"Upset alert: {U} bring {names}", f"{U} can pull the upset: {names}"]) if len(edges) >= 2 else f"Upset watch: {U} bring {names}"
+            folded = {e[0] for e in edges[:3]}
+            items.append({"kind": "upset", "pri": 100 if len(edges) >= 2 else 70, "head": head, "lead": lead, "line": line,
+                          "short": names, "n": len(edges), "folded": sorted(folded)})
+            # what the upset line already says is not repeated as its own storyline
+            def covered(it):
+                if it["kind"] == "streak" and it.get("team") == U and it.get("w"):
+                    return any(e.endswith("-match win streak") for e in folded)
+                if it["kind"] == "hot" and it.get("team") == U:
+                    return f"a hot {it['nick']}" in folded
+                return False
+            items = [it for it in items if not covered(it)]
+            for it in items:
+                if it["kind"] == "rematch" and "the earlier meeting" in folded:
+                    it["lead_only_section"] = True      # keep it in the Storylines list, not in the story lead
+    items.sort(key=lambda x: -x["pri"])
+    return items
+
+
+def matchup_lines(mid, A, B, pa_, pb_, roles_a, roles_b, regs_a, regs_b):
+    """Key matchup: top rated vs top rated, AWPer vs AWPer. Returns ([(kind, text)], short headline or "")."""
+    out, head = [], ""
+    ta, tb = best_rated(pa_), best_rated(pb_)
+    if ta and tb:
+        ra, rb = float(ta["rating"]), float(tb["rating"])
+        gap = ra - rb
+        hi, lo, hit, lot = (ta, tb, A, B) if gap >= 0 else (tb, ta, B, A)
+        if abs(gap) >= 0.05:
+            out.append(("top", pick(mid, "mu1", [
+                f"Top rated against top rated: {hi['nick']} of {hit} ({max(ra, rb):.2f}, {hi['adr']:.0f} ADR) has the edge on {lo['nick']} of {lot} ({min(ra, rb):.2f}, {lo['adr']:.0f} ADR).",
+                f"The best players on each side are {ta['nick']} for {A} at {ra:.2f} and {tb['nick']} for {B} at {rb:.2f}, so {hi['nick']} comes in with the better numbers ({hi['adr']:.0f} ADR to {lo['adr']:.0f}).",
+                f"{hi['nick']} ({hit}, {max(ra, rb):.2f}) is the highest rated player in the match, ahead of {lo['nick']} ({lot}, {min(ra, rb):.2f})."])))
+        else:
+            out.append(("top", pick(mid, "mu2", [
+                f"Top rated against top rated is close to even: {ta['nick']} of {A} sits at {ra:.2f} and {tb['nick']} of {B} at {rb:.2f}.",
+                f"{ta['nick']} ({A}, {ra:.2f}) and {tb['nick']} ({B}, {rb:.2f}) are almost level as each side's best rated player."])))
+        head = f"{ta['nick']} vs {tb['nick']}: the best rated players on each side"
+    wa, wb = roles_a.get("awp"), roles_b.get("awp")
+    if wa and wb:
+        ka, kb = wa["sn"] / wa["rounds"], wb["sn"] / wb["rounds"]
+        hi = wa if ka >= kb else wb
+        out.append(("awp", pick(mid, "mu3", [
+            f"The AWP duel: {wa['nick']} ({A}) has {int(wa['sn'])} sniper kills and {wb['nick']} ({B}) has {int(wb['sn'])}. Per round, {hi['nick']} is ahead at {max(ka, kb):.2f} against {min(ka, kb):.2f}.",
+            f"Both teams run an AWPer. {wa['nick']} of {A} gets {ka:.2f} sniper kills per round and {wb['nick']} of {B} gets {kb:.2f}."])))
+    elif (wa or wb) and len(regs_a) >= 4 and len(regs_b) >= 4 and len([p for p in regs_a + regs_b if p.get("has_ps")]) >= 7:
+        w, t, o = (wa, A, B) if wa else (wb, B, A)
+        out.append(("awp", f"{w['nick']} gives {t} a clear AWPer ({int(w['sn'])} sniper kills, {pctf(w['sn'], w['kills'])}% of the kills); {o} have no one with {ROLE_CUTS['awp_kills']}+ sniper kills making up {pctf(ROLE_CUTS['awp_share'], 1)}% or more of their kills."))
+    return out, head
+
+
+def build_stories(m, region, division, a, b, A, B, F, U, fav, pct, ea, eb, places, fa, fb, finished, pool, rosters):
+    """Everything new for one prediction. Returns dict with headline, story, and the extra sections."""
+    mid = m["id"]
+    pla = pool.team_players(a["id"], region, division, rosters[0]) if pool else []
+    plb = pool.team_players(b["id"], region, division, rosters[1]) if pool else []
+    roles_a, roles_b = find_roles(pla), find_roles(plb)
+    # last-3 played matches of each team (ids) for hot / cold checks
+    def last3(tid):
+        ids = []
+        for x in finished:
+            if m.get("t") and str(x.get("t") or "") >= str(m["t"]):
+                continue
+            if is_ff(x):
+                continue
+            if tid in ((x.get("t1") or {}).get("id"), (x.get("t2") or {}).get("id")):
+                ids.append(x.get("id"))
+        return ids[-3:]
+    hot = []
+    for tid, name, pl in ((a["id"], A, pla), (b["id"], B, plb)):
+        ids = last3(tid)
+        sw = [s for s in (swing_of(p, ids) for p in regulars(pl)) if s]
+        if sw:
+            s = max(sw, key=lambda x: x["d"])
+            s["team"] = name
+            hot.append(s)
+    fav_is_a = fav == 1
+    pf, pu = (best_rated(pla), best_rated(plb)) if fav_is_a else (best_rated(plb), best_rated(pla))
+    pl_f, pl_u = (pla, plb) if fav_is_a else (plb, pla)
+    roles_f, roles_u = (roles_a, roles_b) if fav_is_a else (roles_b, roles_a)
+    fa_, fu_ = (fa, fb) if fav_is_a else (fb, fa)
+    ef_, eu_ = (ea, eb) if fav_is_a else (eb, ea)
+    ma, mb = map_records(finished, a["id"], m.get("t")), map_records(finished, b["id"], m.get("t"))
+    mf, mu = (ma, mb) if fav_is_a else (mb, ma)
+    h2h_rows = h2h_of(finished, a["id"], b["id"], m.get("t"))
+    items = build_story(m, F, U, fa_, fu_, pf, pu, float(ef_["pts"]) if ef_ and ef_.get("pts") is not None else None,
+                        float(eu_["pts"]) if eu_ and eu_.get("pts") is not None else None, pl_f, pl_u, roles_f, roles_u, hot, h2h_rows,
+                        a["id"], A, B, mf, mu, fav_is_a, pct, places)
+    mu_lines, mu_head = matchup_lines(mid, A, B, pla, plb, roles_a, roles_b, regulars(pla), regulars(plb))
+
+    # headline
+    if items:
+        headline = items[0]["head"]
+    elif mu_head:
+        headline = mu_head
+    else:
+        headline = pick(mid, "hl0", [f"{F} are the model's pick at {pct}% over {U}", f"{F} favored at {pct}% against {U}"])
+
+    # story of the match: framing sentence + the two strongest storylines (or the matchup / roles when the storylines run dry)
+    pl_f_, pl_u_ = places.get(a["id"] if fav_is_a else b["id"]), places.get(b["id"] if fav_is_a else a["id"])
+    pts_f = round(float(ef_["pts"])) if ef_ and ef_.get("pts") is not None else None
+    pts_u = round(float(eu_["pts"])) if eu_ and eu_.get("pts") is not None else None
+    word = pct_word(pct)
+    if pl_f_ and pl_u_ and pts_f is not None and pts_u is not None:
+        frame = pick(mid, "fr", [
+            f"{F} are {word} at {pct}%: they are {ordinal(pl_f_)} in NA {division} by ESB points ({pts_f}) and {U} are {ordinal(pl_u_)} ({pts_u}).",
+            f"The model gives {F} a {pct}% chance. They sit {ordinal(pl_f_)} in NA {division} on ESB points ({pts_f}); {U} are {ordinal(pl_u_)} ({pts_u}).",
+            f"{F} ({ordinal(pl_f_)} in NA {division}, {pts_f} ESB points) meet {U} ({ordinal(pl_u_)}, {pts_u}), and the model leans {F} at {pct}%."])
+    else:
+        frame = pick(mid, "fr2", [f"{F} are {word} at {pct}% against {U}.", f"The model gives {F} a {pct}% chance against {U}."])
+    story = [frame]
+    used_kinds = set()
+    for it in items:
+        if len(story) >= 3:
+            break
+        if it.get("lead_only_section"):
+            continue
+        key = it["kind"] if it["kind"] not in ("hot", "cold") else "swing"
+        if key in used_kinds and key != "streak":
+            continue
+        used_kinds.add(key)
+        story.append(it["lead"])
+    star_in_upset = any("the better rated star" in (it.get("folded") or []) for it in items if it["kind"] == "upset")
+    if len(story) < 3:
+        cand = [t for k, t in mu_lines if not (star_in_upset and k == "top")]
+        if cand:
+            story.append(cand[0])
+    if len(story) < 3:
+        for r_, role in ((roles_f, "awp"), (roles_f, "entry"), (roles_f, "clutch"), (roles_f, "util")):
+            if r_.get(role):
+                story.append(role_line(role, r_[role], mid, "story"))
+                break
+    story = story[:3]
+
+    # sections
+    sections = {}
+    if items:
+        sections["storylines"] = {"k": "storylines", "h": "Storylines", "p": [x["line"] for x in items[:5]]}
+    rl = []
+    for name, roles, tag in ((A, roles_a, "a"), (B, roles_b, "b")):
+        sents = [role_line(r, roles[r], mid, tag) for r in ("awp", "entry", "clutch", "util") if r in roles]
+        if sents:
+            rl.append(f"{name}: " + " ".join(sents))
+    if rl:
+        sections["roles"] = {"k": "roles", "h": "Player Roles", "p": rl,
+                             "note": "Roles come from this season's player numbers (sniper kills, opening duels, 1v1 and 1v2 clutches, utility damage and flashes). Players need 100+ tracked rounds. Clutches only count 1v1 and 1v2."}
+    if mu_lines:
+        sections["matchup"] = {"k": "matchup", "h": "Key Matchup", "p": [t for _k, t in mu_lines]}
+    return {"headline": headline, "story": " ".join(story), "sections": sections,
+            "debug": {"roles_a": {k: v["nick"] for k, v in roles_a.items()}, "roles_b": {k: v["nick"] for k, v in roles_b.items()},
+                      "hot": hot, "items": [x["kind"] for x in items]}}
+
+
+
+def deep_record(m, finished, table, esb, pred, players, ratings, rank, places, reasons, pool=None):
     a, b = m.get("t1") or {}, m.get("t2") or {}
     region, division = m.get("region"), m.get("division")
     f = facts_for(m, finished, table, esb, pred, players, ratings)
@@ -812,8 +1310,8 @@ def deep_record(m, finished, table, esb, pred, players, ratings, rank, places, r
 
     # Key players
     ros = lambda s: [r.get("nick") for r in ((s or {}).get("roster") or []) if r.get("nick")]
-    pa = rated_players(players, ratings, a["id"], region, division, ros(table.get(a["id"])))
-    pb = rated_players(players, ratings, b["id"], region, division, ros(table.get(b["id"])))
+    pa = rated_players(players, ratings, a["id"], region, division, ros(table.get(a["id"])), min_rounds=STORY_MIN_ROUNDS)
+    pb = rated_players(players, ratings, b["id"], region, division, ros(table.get(b["id"])), min_rounds=STORY_MIN_ROUNDS)
     if pa or pb:
         pl = []
         for t, lst in ((A, pa), (B, pb)):
@@ -828,7 +1326,7 @@ def deep_record(m, finished, table, esb, pred, players, ratings, rank, places, r
                 txt.append(f"The top rated player in this match is {hi['nick']} of {hit} at {hi['rating']:.2f}, ahead of {lo['nick']} at {lo['rating']:.2f}.")
             else:
                 txt.append(f"The two top rated players are close: {ta['nick']} {ta['rating']:.2f} and {tb['nick']} {tb['rating']:.2f}.")
-        secs.append({"k": "players", "h": "Key Players", "p": pl + txt, "note": "ESB Rating 1.0, this season, players with 20+ tracked rounds."})
+        secs.append({"k": "players", "h": "Key Players", "p": pl + txt, "note": "ESB Rating 1.0, this season, players with 100+ tracked rounds."})
 
     # Maps
     ma, mb = map_records(finished, a["id"], m.get("t")), map_records(finished, b["id"], m.get("t"))
@@ -918,11 +1416,35 @@ def deep_record(m, finished, table, esb, pred, players, ratings, rank, places, r
         why.append("Few rated maps so far, so treat this one with extra caution.")
     secs.append({"k": "why", "h": "Why", "p": why})
 
-    return {"id": m["id"], "t": m.get("t"), "when": when_pt(m.get("t")), "region": region, "division": division,
+    # v5.23 stories: headline, story lead, storylines, player roles, key matchup
+    st = build_stories(m, region, division, a, b, A, B, F, U, fav, pct, ea, eb, places, fa, fb, finished, pool, (ros(table.get(a["id"])), ros(table.get(b["id"]))))
+    ex = st["sections"]
+    ordered = []
+    for s_ in secs:
+        ordered.append(s_)
+        if s_["k"] == "form" and "storylines" in ex:
+            ordered.append(ex["storylines"])
+        if s_["k"] == "players":
+            ordered += [ex[k] for k in ("roles", "matchup") if k in ex]
+    if not any(s_["k"] == "players" for s_ in secs):
+        i = next((j for j, s_ in enumerate(ordered) if s_["k"] in ("maps", "h2h", "why")), len(ordered))
+        ordered[i:i] = [ex[k] for k in ("roles", "matchup") if k in ex]
+    secs = ordered
+
+    return {"id": m["id"], "headline": st["headline"], "story": st["story"], "t": m.get("t"), "when": when_pt(m.get("t")), "region": region, "division": division,
             "div": f["div"], "conf": m.get("conf") or "", "round": m.get("round"), "bo": f["bo"],
             "a": team(a, sa, ea), "b": team(b, sb, eb), "p1": round(p1, 3), "fav": fav, "pct": pct,
             "dconf": pr.get("conf") or "", "why_in": reasons, "sections": secs,
             "label": "Experimental estimate based on season results."}
+
+
+def make_pool(dist, data, finished, players, ratings):
+    """Season player numbers for the story code (see SeasonPool). Extra stats are optional: without the archive only the
+    storylines and the top-rated matchup are written."""
+    ps_path = season_path(dist, "esea-s59-pstats.json")
+    ps = SeasonPool.pstats_index(load(ps_path)) if ps_path else {}
+    cs_matches = [x for x in finished if x.get("maps") and any(isinstance(y, dict) and y.get("p1") for y in x["maps"])]
+    return SeasonPool(players, ratings, ps, SeasonPool.recent_index(cs_matches))
 
 
 def build_deep(dist, data=None, teams=None, rank=None):
@@ -936,6 +1458,7 @@ def build_deep(dist, data=None, teams=None, rank=None):
     pred = rank.get("pred") or {}
     players = all_players(data, teams)
     ratings = rank.get("ratings") or {}
+    pool = make_pool(dist, data, finished, players, ratings)
     divs, matches, always = [], [], {}
     tops = {}
     for dv in DIVS:
@@ -963,7 +1486,7 @@ def build_deep(dist, data=None, teams=None, rank=None):
                     always[t["name"]] += 1
             if not reasons:
                 continue
-            rec = deep_record(m, finished, table, esb, pred, players, ratings, rank, places, sorted(set(reasons)))
+            rec = deep_record(m, finished, table, esb, pred, players, ratings, rank, places, sorted(set(reasons)), pool)
             if rec:
                 matches.append(rec)
     # names in ALWAYS_PREDICT_TEAMS that exist in the NA tables (reported in the build log)

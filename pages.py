@@ -110,6 +110,8 @@ SECTION_NAMES = {"predictions": "Predictions", "cs2": "CS2", "valorant": "Valora
 def deep_static(rec):
     """v5.18 static twin of app.js predSections: one deep prediction (writeups.py predictions.json), all text escaped."""
     out = []
+    if rec.get("story"):
+        out.append(f'<p class="ps-story">{e(rec["story"])}</p>')
     for sec in rec.get("sections") or []:
         h = f'<section class="ps ps-{e(sec.get("k"))}"><h3>{e(sec.get("h"))}</h3>'
         for f in sec.get("form") or []:
@@ -135,7 +137,8 @@ def deep_card_static(rec):
             f'<div class="pc-teams">{tm(a, rec.get("fav") == 1)}<span class="pc-vs">vs</span>{tm(b, rec.get("fav") == 2)}</div>'
             f'<div class="pc-bar"><span class="pc-a{" on" if rec.get("fav") == 1 else ""}" style="width:{pa}%"></span><span class="pc-b{" on" if rec.get("fav") == 2 else ""}" style="width:{100 - pa}%"></span></div>'
             f'<div class="pc-pcts"><span>{pa}%</span><span>{100 - pa}%</span></div>'
-            f'<div class="pc-pick">Pick: <b>{e(fav.get("name"))}</b> {int(rec["pct"])}%</div>')
+            f'<div class="pc-pick">Pick: <b>{e(fav.get("name"))}</b> {int(rec["pct"])}%</div>'
+            + (f'<p class="pc-hl">{e(rec["headline"])}</p>' if rec.get("headline") else ""))
 
 
 class Site:

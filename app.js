@@ -616,7 +616,7 @@
       '<div class="pc-pcts"><span>' + pa + "%</span><span>" + pb + "%</span></div>";
   }
   function predSections(r) {
-    return (r.sections || []).map(function (s) {
+    return (r.story ? '<p class="ps-story">' + esc(r.story) + "</p>" : "") + (r.sections || []).map(function (s) {
       var h = '<section class="ps ps-' + esc(s.k) + '"><h3>' + esc(s.h) + "</h3>";
       (s.form || []).forEach(function (f) {
         h += '<div class="ps-form"><div class="ps-ft"><b>' + esc(f.team) + "</b> <span class=\"dim\">" + esc(f.sum) + '</span></div><ul class="ps-games">' + (f.g || []).map(function (g) {
@@ -632,7 +632,8 @@
     var fav = r.fav === 2 ? r.b : r.a, href = "#predictions/" + encodeURIComponent(r.id), mh = "#match/cs2/" + encodeURIComponent(r.id);
     var head = '<div class="pc-meta"><span class="pc-div">' + esc(r.division) + "</span> &middot; " + predWhen(r.t) + (num(r.bo) === 3 ? " &middot; Bo3" : "") + "</div>" +
       '<div class="pc-teams">' + pcTeam(r.a, r.fav === 1) + '<span class="pc-vs">vs</span>' + pcTeam(r.b, r.fav === 2) + "</div>" + pcBar(r) +
-      '<div class="pc-pick">Pick: <b>' + esc(fav.name) + "</b> " + r.pct + "%" + '<span class="cm-n" data-m="' + esc(r.id) + '"></span></div>';
+      '<div class="pc-pick">Pick: <b>' + esc(fav.name) + "</b> " + r.pct + "%" + '<span class="cm-n" data-m="' + esc(r.id) + '"></span></div>' +
+      (r.headline ? '<p class="pc-hl">' + esc(r.headline) + "</p>" : "");
     if (mode === "home") return '<a class="pc pc-home" href="' + href + '">' + head + '<span class="pc-go">Read the full preview<span class="cm-only"> &amp; comment</span> &raquo;</span></a>';
     var open = PRED_OPEN === r.id;
     return '<article class="pc" id="pc-' + esc(r.id) + '">' + head +

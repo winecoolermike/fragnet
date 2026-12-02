@@ -80,6 +80,7 @@ body{font-size:15px;line-height:1.55}
 #na-picks .pc-a,#na-picks .pc-b{background:rgba(255,255,255,.22)}
 #na-picks .pc-a.on,#na-picks .pc-b.on{background:var(--dz-brand)}
 #na-picks .pc-pick b{color:#F6B48C}
+#na-picks .pc-hl{color:var(--dz-hero-ink);opacity:.9}
 #na-picks .pc-go{color:#F6B48C}
 #na-picks .pred-all{background:var(--dz-brand);color:#fff}
 /* initial badges (design.js) */
