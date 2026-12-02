@@ -936,6 +936,14 @@ def build(dist, site, og_cache, do_og=True):
         seen = {m.get("id") for m in up}
         na = sorted((m for m in (cs.get("upcoming") or []) if m.get("region") == "NA" and m.get("id") not in seen), key=lambda m: str(m.get("t") or ""))
         return up + na[:8]
+    def _home_matches(cs, near):
+        """Matches near today plus the 12 latest NA results (home results feed), without per-player scoreboards."""
+        ms = cs.get("matches") or []
+        keep = [m for m in ms if near(m, 30)]
+        seen = {m.get("id") for m in keep}
+        na = sorted((m for m in ms if m.get("region") == "NA" and m.get("id") not in seen and m.get("t")), key=lambda m: str(m.get("t")), reverse=True)[:12]
+        slim = lambda m: dict({k: v for k, v in m.items() if k != "maps"}, maps=[{"map": x.get("map"), "s1": x.get("s1"), "s2": x.get("s2")} for x in (m.get("maps") or [])])
+        return [slim(m) for m in keep + na]
     try:
         d = s.d
         now = datetime.now(timezone.utc)
@@ -947,11 +955,11 @@ def build(dist, site, og_cache, do_og=True):
         cs = d.get("cs") or {}
         hd = {k: d.get(k) for k in ("fetched_at", "generator", "display_tz", "status")}
         hd["cs"] = {"season": cs.get("season"), "live": cs.get("live") or [],
-                    "divisions": [dict({k: v for k, v in dv.items() if k != "teams"}, teams=(dv.get("teams") or [])[:3]) for dv in sorted(cs.get("divisions") or [], key=lambda dv: 0 if dv.get("region") == "NA" else 1)],
-                    "upcoming": _home_upcoming(cs, near), "matches": [m for m in cs.get("matches") or [] if near(m, 30)]}
+                    "divisions": [dict({k: v for k, v in dv.items() if k != "teams"}, teams=[{k: v for k, v in t.items() if k != "roster"} for t in (dv.get("teams") or [])[:5]]) for dv in sorted(cs.get("divisions") or [], key=lambda dv: 0 if dv.get("region") == "NA" else 1)],
+                    "upcoming": _home_upcoming(cs, near), "matches": _home_matches(cs, near)}
         va = d.get("valorant") or {}
         hd["valorant"] = {k: v for k, v in va.items() if k not in ("events", "results", "top_players")}
-        hd["valorant"].update(events=[{k: v for k, v in ev.items() if not isinstance(v, (list, dict))} for ev in va.get("events") or []], top_players=(va.get("top_players") or [])[:1], results=[])
+        hd["valorant"].update(events=[{k: v for k, v in ev.items() if not isinstance(v, (list, dict))} for ev in va.get("events") or []], top_players=(va.get("top_players") or [])[:5], results=sorted(va.get("results") or [], key=lambda m: str(m.get("ts") or ""), reverse=True)[:10])
         hd["news"] = dict(d.get("news") or {}, items=[i for t in ("CS", "VAL", "ESPORTS") for i in [x for x in ((d.get("news") or {}).get("items") or []) if x.get("tag") == t][:5]])
         hd["partial"] = True
         with open(os.path.join(dist, "home.json"), "w", encoding="utf-8") as fh:

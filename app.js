@@ -1973,6 +1973,141 @@
     }).join("") + '</ul><div class="note">Kept in this browser only.</div></div>';
   }
 
+  /* ================= v5.22 HOME BOARD: results feed, top stories, rankings, top players, season + events ================= */
+  function hbAgo(iso) {
+    var t = new Date(iso).getTime(); if (isNaN(t)) return "";
+    var a = Math.max(0, Math.round((Date.now() - t) / 60000));
+    return a < 60 ? Math.max(1, a) + "m ago" : a < 1440 ? Math.floor(a / 60) + "h ago" : a < 14 * 1440 ? Math.floor(a / 1440) + "d ago" : fmt(iso, "md");
+  }
+  function hbDayLabel(iso) {
+    var k = dayKey(new Date(iso)), today = dayKey(new Date());
+    if (k === today) return "Today";
+    if (k === shiftKey(today, -1)) return "Yesterday";
+    var d = keyDate(k); return DAYS[d.getUTCDay()].slice(0, 3) + ", " + MON[d.getUTCMonth()] + " " + d.getUTCDate();
+  }
+  function hbDiv(d) { return d === "Intermediate" ? "Int" : d === "Advanced" ? "Adv" : d || ""; }
+  function hbTabs(labels, name) {   // tab buttons; panels are .hb-pane[data-pane]
+    return '<div class="hb-tabs" role="tablist">' + labels.map(function (l, i) {
+      return '<button type="button" role="tab" class="hb-tab' + (i ? "" : " on") + '" data-hbt="' + name + '" data-i="' + i + '" aria-selected="' + (i ? "false" : "true") + '">' + esc(l) + "</button>";
+    }).join("") + "</div>";
+  }
+  function hbPanes(panes) { return panes.map(function (h, i) { return '<div class="hb-pane"' + (i ? " hidden" : "") + ' data-i="' + i + '">' + h + "</div>"; }).join(""); }
+  function hbBox(id, title, meta, inner) {
+    return '<section class="hb-box' + (id === 'hb-news' ? ' newsbox' : '') + '" id="' + id + '"><div class="hb-h"><h2>' + title + "</h2>" + (meta ? '<span class="hb-meta">' + meta + "</span>" : "") + "</div>" + inner + "</section>";
+  }
+  /* --- results: today's NA CS2 live / upcoming first, then the latest finished matches, grouped by day --- */
+  function hbCsRows() {
+    var out = [], liveUp = naTodayRows().filter(function (r) { return r.st !== "done"; });
+    var done = csFinished().filter(function (m) { return isNaCsRow({ g: "cs", m: m }); }).slice(0, 10);
+    return { liveUp: liveUp, done: done };
+  }
+  function hbCsLine(m, st) {
+    var w1 = st === "done" && m.winner === 1, w2 = st === "done" && m.winner === 2, h = csMatchHash(m);
+    var mid = st === "live" ? '<span class="live-b">LIVE</span>' : st === "up" ? '<span class="hb-vs">' + (m.t ? hhmm(m.t) : "vs") + "</span>" :
+      '<b class="' + (w1 ? "w" : "l") + '">' + num(m.s1) + '</b><span class="hb-c">:</span><b class="' + (w2 ? "w" : "l") + '">' + num(m.s2) + "</b>";
+    var inner = '<span class="hb-tm hb-a' + (w1 ? " w" : "") + '">' + esc(m.t1 ? m.t1.name : "TBD") + '</span><span class="hb-sc">' + mid + '</span><span class="hb-tm hb-b' + (w2 ? " w" : "") + '">' + esc(m.t2 ? m.t2.name : "TBD") + "</span>" +
+      '<span class="hb-dv">' + esc(hbDiv(m.division)) + "</span>";
+    return h ? '<a class="hb-row" href="#' + esc(h) + '">' + inner + "</a>" : '<div class="hb-row">' + inner + "</div>";
+  }
+  function hbCsPane() {
+    var r = hbCsRows(), html = "", last = "";
+    if (r.liveUp.length) html += '<div class="hb-day">Today</div>' + r.liveUp.slice(0, 6).map(function (x) { return hbCsLine(x.m, x.st); }).join("");
+    r.done.forEach(function (m) {
+      var lab = hbDayLabel(m.t);
+      if (lab !== last) { html += '<div class="hb-day">' + esc(lab) + "</div>"; last = lab; }
+      html += hbCsLine(m, "done");
+    });
+    return (html || '<div class="empty">No NA matches tracked yet.</div>') + '<div class="hb-more"><a href="#cs2/results">All NA results &raquo;</a> <a href="#cs2/today">Matches today &raquo;</a></div>';
+  }
+  function hbValPane() {
+    var rows = valResults().slice().sort(function (a, b) { return String(b.ts || "").localeCompare(String(a.ts || "")); }).slice(0, 10), html = "", last = "";
+    rows.forEach(function (m) {
+      var lab = m.ts ? hbDayLabel(m.ts) : "";
+      if (lab !== last) { html += '<div class="hb-day">' + esc(lab) + "</div>"; last = lab; }
+      var w1 = m.winner === 0, w2 = m.winner === 1, h = valMatchHash(m);
+      var inner = '<span class="hb-tm hb-a' + (w1 ? " w" : "") + '">' + esc(m.team1) + '</span><span class="hb-sc"><b class="' + (w1 ? "w" : "l") + '">' + esc(m.score1) + '</b><span class="hb-c">:</span><b class="' + (w2 ? "w" : "l") + '">' + esc(m.score2) + '</b></span><span class="hb-tm hb-b' + (w2 ? " w" : "") + '">' + esc(m.team2) + '</span><span class="hb-dv hb-ev" title="' + esc(m.event) + '">' + esc(shortEv(m.event).replace(/^.*?(Finals?|Qualifier|Stage \d|Split \d).*$/i, "$1").slice(0, 14)) + "</span>";
+      html += h ? '<a class="hb-row" href="#' + esc(h) + '">' + inner + "</a>" : '<div class="hb-row">' + inner + "</div>";
+    });
+    return (html || '<div class="empty">No Valorant results yet.</div>') + '<div class="hb-more"><a href="#valorant/results">All Valorant results &raquo;</a></div>';
+  }
+  function hbResults() {
+    var todayN = naTodayRows().length;
+    return hbBox("hb-results", "Results", todayN ? todayN + " NA match" + (todayN === 1 ? "" : "es") + " today" : "latest first",
+      hbTabs(["CS2 \u00b7 NA", "Valorant"], "res") + hbPanes([hbCsPane(), hbValPane()]));
+  }
+  /* --- top stories: newest first, one lead --- */
+  function hbNews() {
+    var items = newsItems().filter(function (n) { return n && n.title && n.url; }).slice().sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
+    if (!items.length) return "";
+    var seen = {}, pick = [];
+    items.forEach(function (n) { var k = n.title.toLowerCase().slice(0, 40); if (!seen[k] && pick.length < 9) { seen[k] = 1; pick.push(n); } });
+    var tagName = { CS: "CS2", VAL: "Valorant", ESPORTS: "Esports" };
+    function row(n, lead) {
+      var t = String(n.tag || "ESPORTS").toUpperCase();
+      return '<a class="hb-n' + (lead ? " lead" : "") + '" href="' + esc(safeUrl(n.url)) + '" target="_blank" rel="noopener"><span class="hb-nt">' + esc(n.title) + '</span><span class="hb-nm"><span class="hb-chip hb-' + esc(t.toLowerCase()) + '">' + esc(tagName[t] || t) + "</span>" + esc(n.source || "") + (n.date ? " &middot; " + hbAgo(n.date) : "") + "</span></a>";
+    }
+    return hbBox("hb-news", "Top stories", '<a href="#news">all news &raquo;</a>', row(pick[0], true) + '<div class="hb-nl">' + pick.slice(1).map(function (n) { return row(n, false); }).join("") + "</div>");
+  }
+  /* --- NA rankings: ESB team ranking + division leaders --- */
+  function hbRanking() {
+    var x = rankX();
+    if (!x) { ensureRank(); return hbBox("hb-rank", "NA Team Ranking", "", '<div class="empty loading">Loading&hellip;</div>'); }
+    var teams = (x.teams || []).filter(function (t) { return t.region === "NA"; }).sort(function (a, b) { return a.rank_region - b.rank_region; }).slice(0, 10);
+    var esb = '<table class="hb-tbl"><tbody>' + teams.map(function (t) {
+      return "<tr><td class=\"hb-rk\">" + t.rank_region + '</td><td class="hb-mv">' + arrow(t) + '</td><td class="hb-nm2">' + ilink("team/cs2/" + encodeURIComponent(t.id), t.name) + '<small>' + esc(hbDiv(t.division)) + '</small></td><td class="hb-pt">' + Math.round(t.pts) + "</td></tr>";
+    }).join("") + '</tbody></table><div class="hb-more"><a href="#cs2/ranking/na">Full NA ranking &raquo;</a></div>';
+    var labels = ["ESB Top 10"], panes = [esb];
+    csDivs().filter(function (d) { return d.region === "NA" && d.teams && d.teams.length; }).forEach(function (d) {
+      labels.push(d.division === "Intermediate" ? "Int" : d.division === "Advanced" ? "Adv" : d.division);
+      panes.push('<table class="hb-tbl"><tbody>' + d.teams.slice(0, 5).map(function (t) {
+        return '<tr><td class="hb-rk">' + esc(t.rank) + '</td><td class="hb-nm2">' + ilink("team/cs2/" + encodeURIComponent(t.id), t.name) + '</td><td class="hb-wl">' + t.w + "-" + t.l + '</td><td class="hb-pt">' + num(t.pts) + " pts</td></tr>";
+      }).join("") + '</tbody></table><div class="hb-more"><a href="#cs2/' + divId(d) + '">Full ' + esc(d.division) + " standings &raquo;</a></div>");
+    });
+    return hbBox("hb-rank", "NA Team Ranking", "season " + (D.cs && D.cs.season ? num(D.cs.season.number) : ""), hbTabs(labels, "rank") + hbPanes(panes));
+  }
+  /* --- top players: NA divisions by ESB Rating, plus Valorant --- */
+  function hbPlayers() {
+    var x = rankX();
+    if (!x) { ensureRank(); return hbBox("hb-players", "Top Players", "", '<div class="empty loading">Loading&hellip;</div>'); }
+    var labels = [], panes = [];
+    ["NA Advanced", "NA Main", "NA Intermediate"].forEach(function (k) {
+      var l = ((x.top20 || {})[k] || []).slice(0, 5); if (!l.length) return;
+      labels.push(k.split(" ")[1] === "Intermediate" ? "Int" : k.split(" ")[1] === "Advanced" ? "Adv" : "Main");
+      panes.push('<table class="hb-tbl"><tbody>' + l.map(function (p, i) {
+        return '<tr><td class="hb-rk">' + (i + 1) + '</td><td class="hb-nm2">' + ilink(playerHash(p.nick), p.nick) + (p.team ? "<small>" + esc(p.team) + "</small>" : "") + '</td><td class="hb-pt">' + num(p.rating).toFixed(2) + "</td></tr>";
+      }).join("") + '</tbody></table><div class="hb-more"><a href="#cs2/top20/' + dslug(k) + '">Top 20 &raquo;</a></div>');
+    });
+    var vp = ((D.valorant || {}).top_players || []).slice(0, 5);
+    if (vp.length) {
+      labels.push("Valorant");
+      panes.push('<table class="hb-tbl"><tbody>' + vp.map(function (p, i) {
+        return '<tr><td class="hb-rk">' + (i + 1) + '</td><td class="hb-nm2">' + ilink(valPHash(p.name), p.name) + (p.team_name ? "<small>" + esc(p.team_name) + "</small>" : "") + '</td><td class="hb-pt">' + num(p.rating).toFixed(2) + "</td></tr>";
+      }).join("") + '</tbody></table><div class="hb-more"><a href="#valorant/players">All Valorant players &raquo;</a></div>');
+    }
+    if (!panes.length) return "";
+    return hbBox("hb-players", "Top Players", "by rating", hbTabs(labels, "ply") + hbPanes(panes));
+  }
+  /* --- season clock + Valorant events --- */
+  function hbEvents() {
+    var s = D.cs && D.cs.season, html = "";
+    if (s && s.end) {
+      var e = new Date(s.end).getTime(), b = new Date(s.start || 0).getTime(), now = Date.now(), left = Math.ceil((e - now) / 864e5);
+      var pct = b && e > b ? Math.max(0, Math.min(100, Math.round((now - b) / (e - b) * 100))) : 0;
+      html += '<div class="hb-ev"><div class="hb-ev-t"><b>CS2 ' + esc(s.name) + '</b><span>' + (left > 0 ? left + " day" + (left === 1 ? "" : "s") + " left" : "finished") + '</span></div><div class="hb-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></div><div class="hb-ev-s">' + fmt(s.start, "md") + " &ndash; " + fmt(s.end, "md") + " &middot; " + num(s.team_count).toLocaleString("en-US") + " teams</div></div>";
+    }
+    var evs = ((D.valorant && D.valorant.event_list) || []).filter(function (v) { return v.status === "ongoing" || v.status === "upcoming"; }).slice(0, 4);
+    evs.forEach(function (v) {
+      html += '<a class="hb-ev" href="#valorant/events"><div class="hb-ev-t"><b>' + esc(shortEv(v.title)) + '</b><span class="hb-chip hb-' + (v.status === "ongoing" ? "live" : "soon") + '">' + (v.status === "ongoing" ? "Ongoing" : "Upcoming") + '</span></div><div class="hb-ev-s">' + esc(v.circuit || "") + " &middot; " + esc(v.dates || "") + "</div></a>";
+    });
+    return html ? hbBox("hb-events", "Season &amp; Events", '<a href="#valorant/events">all events &raquo;</a>', html) : "";
+  }
+  document.addEventListener("click", function (ev) {   // home tabs
+    var b = ev.target.closest && ev.target.closest(".hb-tab"); if (!b) return;
+    var box = b.closest(".hb-box"), i = b.getAttribute("data-i");
+    Array.prototype.forEach.call(box.querySelectorAll(".hb-tab"), function (t) { var on = t === b; t.classList.toggle("on", on); t.setAttribute("aria-selected", on ? "true" : "false"); });
+    Array.prototype.forEach.call(box.querySelectorAll(".hb-pane"), function (p) { p.hidden = p.getAttribute("data-i") !== i; });
+  });
+
   /* ================= VIEWS ================= */
   function vHome() {
     var s = D.cs && D.cs.season, tr = todayRows();
@@ -1987,14 +2122,14 @@
     var csT = [todayCountLabel(tr) || (csN ? cnt(csN, "match") + " today" : s ? esc(s.name) : ""), liveTxt ? '<span class="live-b">' + liveTxt + "</span>" : "", d0 ? esc(d0.region + " " + d0.division) + " leader <b>" + esc(d0.teams[0].name) + "</b>" : ""].filter(Boolean).join(" &middot; ");
     var vN = tr.filter(function (r) { return r.g === "val"; }).length, tp = ((D.valorant || {}).top_players || [])[0], evs = valEvents();
     var vT = [vN ? cnt(vN, "match") + " today" : "", evs.length ? cnt(evs.length, "event") + " tracked" : "", tp ? "top player <b>" + esc(tp.name) + "</b> (" + num(tp.rating).toFixed(2) + ")" : ""].filter(Boolean).join(" &middot; ");
-    var cards = '<div class="gcards home-gcards">' +
+    var cards = '<div class="gcards hb-cards">' +
       card("cs2", csT, [["Standings", csHome()], ["Results", "cs2/results"], ["Top Players", "cs2/players"], ["Matches Today", "cs2/today"]]) +
-      homePredBox() +
-      naHomeBoard() +
       card("valorant", vT, [["Events", "valorant/events"], ["Results", "valorant/results"], ["Top Players", "valorant/players"]]) +
       "</div>";
     var intro = '<div class="infobox hub-intro">Amateur &amp; semi-pro esports: ESEA League CS2, Valorant Challengers and Game Changers. All times Pacific.</div>';
-    return std("Esports Scoreboard", "updated " + fmt(D.fetched_at, "short"), intro) + discordBox("home") + cards + homeSpot() + myMatches("home");
+    return std("Esports Scoreboard", "updated " + fmt(D.fetched_at, "short"), intro) + discordBox("home") +
+      '<div class="hb"><div class="hb-main">' + homePredBox() + hbResults() + hbNews() + cards + homeSpot() + myMatches("home") + '</div>' +
+      '<div class="hb-rail">' + hbRanking() + hbPlayers() + hbEvents() + "</div></div>";
   }
 
   function pageNotFound(parts) {   // audit2 A4: one real "Page not found" view for any unknown path

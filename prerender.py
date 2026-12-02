@@ -192,33 +192,129 @@ def na_picks_box(d, data_path):
     return std(title, meta, inner, "na-picks")
 
 
-def render(d, data_path=""):
-    """v4.0 calm home: three game cards, the latest 5 ESEA results, 5 headlines (North America first)."""
-    cs, val = d.get("cs") or {}, d.get("valorant") or {}
-    upd = pt(d.get("fetched_at"))
-    parts = [std("Esports Scoreboard", "updated " + e(upd),
-                 '<div class="infobox hub-intro">Amateur &amp; semi-pro esports: ESEA League CS2, Valorant Challengers and Game Changers. '
-                 "This is a static snapshot; with JavaScript enabled you get every division, team and player page, match scoreboards and search. All times Pacific.</div>")]
-    divs = [dv for dv in na_first(cs.get("divisions")) if dv.get("teams")]
-    d0 = divs[0] if divs else None
-    cs_t = " &middot; ".join(x for x in [
-        e(cs.get("season", {}).get("name")) if cs.get("season") else "",
-        (f'{e(d0.get("region"))} {e(d0.get("division"))} leader <b>{e(d0["teams"][0].get("name"))}</b>' if d0 else "")] if x)
-    evs = val.get("events") or []
-    tp = (val.get("top_players") or [None])[0]
-    na_ev = next((ev for ev in evs if re.search(r"north america", ev.get("title") or "", re.I)), None)
-    val_t = " &middot; ".join(x for x in [
-        f"{len(evs)} events tracked" if evs else "",
-        (f'top player <b>{e(tp.get("name"))}</b> ({float(tp.get("rating") or 0):.2f})' if tp else "")] if x)
-    cs2_card = card("cs2", "Counter-Strike 2", "ESEA League", cs_t,
-                        [((d0.get("region") + " " + d0.get("division") + " standings") if d0 else "Standings", (d0 or {}).get("link") or ESEA_PAGE), ("ESEA League on FACEIT", ESEA_PAGE)])
-    val_card = card("valorant", "Valorant", "Challengers / Game Changers", val_t,
-                        [("NA event on vlr.gg" if na_ev else "Events on vlr.gg", (na_ev or {}).get("url") or "https://www.vlr.gg/events"), ("Results on vlr.gg", "https://www.vlr.gg/matches/results")])
-    # Latest CS2 / ESEA NA results: today's NA slate when present, otherwise last night / latest NA finals.
-    now_pt = datetime.now(PT)
-    today = now_pt.date()
-    yday = today - timedelta(days=1)
+def hb_div(d):
+    return {"Intermediate": "Int", "Advanced": "Adv"}.get(d or "", d or "")
 
+
+def path(u, text, cls=""):
+    """In-site path (no leading slash, no hash); these pages are pre-built and work without JS."""
+    u = str(u or "").lstrip("/")
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_./%-]*$", u):
+        return e(text)
+    return f'<a href="{e(u)}"' + (f' class="{cls}"' if cls else "") + f">{e(text)}</a>"
+
+
+def short_ev(t):
+    t = str(t or "")
+    t = re.sub(r"^Challengers 20\d\d: ", "VCL ", t)
+    t = re.sub(r"^VCL \d\d: ", "VCL ", t)
+    t = re.sub(r"^Game Changers 20\d\d: ", "GC ", t)
+    return t
+
+
+def day_label(iso, today):
+    try:
+        d = datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone(PT).date()
+    except (TypeError, ValueError):
+        return ""
+    if d == today:
+        return "Today"
+    if d == today - timedelta(days=1):
+        return "Yesterday"
+    return d.strftime("%a, %b %-d")
+
+
+def ago(iso, now):
+    try:
+        t = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return ""
+    a = max(0, int(round((now - t).total_seconds() / 60)))
+    if a < 60:
+        return f"{max(1, a)}m ago"
+    if a < 1440:
+        return f"{a // 60}h ago"
+    if a < 14 * 1440:
+        return f"{a // 1440}d ago"
+    return pt(iso, "%b %-d")
+
+
+def arrow_html(t):
+    if not t.get("prev"):
+        return '<span class="arw new" title="newly ranked this week">new</span>'
+    d = (t.get("prev") or 0) - (t.get("rank") or 0)
+    if d > 0:
+        return f'<span class="arw up" title="up {d} since last week">&#9650;{d}</span>'
+    if d < 0:
+        return f'<span class="arw dn" title="down {-d} since last week">&#9660;{-d}</span>'
+    return '<span class="arw eq" title="no change">&ndash;</span>'
+
+
+def hb_box(sid, title, meta, inner):
+    return (f'<section class="hb-box{" newsbox" if sid=="hb-news" else ""}" id="{sid}"><div class="hb-h"><h2>{title}</h2>'
+            + (f'<span class="hb-meta">{meta}</span>' if meta else "") + f"</div>{inner}</section>")
+
+
+def hb_tabs(labels):
+    bits = []
+    for i, lab in enumerate(labels):
+        on = " on" if i == 0 else ""
+        sel = "true" if i == 0 else "false"
+        bits.append(f'<span class="hb-tab{on}" aria-selected="{sel}">{e(lab)}</span>')
+    return '<div class="hb-tabs" role="tablist">' + "".join(bits) + "</div>"
+
+
+def hb_panes(panes):
+    return "".join(f'<div class="hb-pane"{"" if i == 0 else " hidden"} data-i="{i}">{h}</div>'
+                   for i, h in enumerate(panes))
+
+
+def empty_picks(d):
+    cs = d.get("cs") or {}
+    last = ""
+    for m in cs.get("matches") or []:
+        if m.get("region") == "NA" and m.get("t") and str(m["t"]) > last:
+            last = m["t"]
+    last_s = pt(last, "%a, %b %-d") if last else ""
+    end = pt((cs.get("season") or {}).get("end"), "%b %-d")
+    p = "Picks show up here as soon as the next NA round is posted."
+    if last_s:
+        p += f" The last NA matches were played <b>{e(last_s)}</b>."
+    if end:
+        p += f" The regular season runs through <b>{e(end)}</b>."
+    return (
+        '<div class="std" id="dz-picks"><div class="std-header"><h2>This Week&rsquo;s NA Picks</h2>'
+        f'<span class="meta">{path("predictions/", "all predictions »")}</span></div>'
+        '<div class="dz-empty"><div class="dz-empty-ic" aria-hidden="true"></div><div>'
+        '<div class="dz-empty-t">No NA matches scheduled this week</div>'
+        f"<p>{p}</p>"
+        f'<p class="dz-empty-a">{path("cs2/results/", "Latest NA results »")} '
+        f'{path("cs2/na-main/", "NA standings »")}</p></div></div></div>'
+    )
+
+
+def cs_row(m, st):
+    t1, t2 = m.get("t1") or {}, m.get("t2") or {}
+    w = m.get("winner")
+    w1, w2 = st == "done" and w == 1, st == "done" and w == 2
+    href = f"match/cs2/{m.get('id')}/" if re.match(r"^[0-9a-z-]+$", str(m.get("id") or ""), re.I) else ""
+    if st == "live":
+        mid = '<span class="live-b">LIVE</span>'
+    elif st == "up":
+        mid = f'<span class="hb-vs">{e(pt(m.get("t"), "%H:%M") or "vs")}</span>'
+    else:
+        mid = (f'<b class="{"w" if w1 else "l"}">{e(m.get("s1"))}</b><span class="hb-c">:</span>'
+               f'<b class="{"w" if w2 else "l"}">{e(m.get("s2"))}</b>')
+    inner = (
+        f'<span class="hb-tm hb-a{" w" if w1 else ""}">{e(t1.get("name") or "TBD")}</span>'
+        f'<span class="hb-sc">{mid}</span>'
+        f'<span class="hb-tm hb-b{" w" if w2 else ""}">{e(t2.get("name") or "TBD")}</span>'
+        f'<span class="hb-dv">{e(hb_div(m.get("division")))}</span>'
+    )
+    return (f'<a class="hb-row" href="{e(href)}">{inner}</a>' if href else f'<div class="hb-row">{inner}</div>')
+
+
+def results_cs(cs, today):
     def m_date(m):
         try:
             return datetime.fromisoformat(str(m.get("t")).replace("Z", "+00:00")).astimezone(PT).date()
@@ -230,74 +326,288 @@ def render(d, data_path=""):
 
     live = [m for m in (cs.get("live") or []) if is_na(m) and m_date(m) == today]
     upcoming = [m for m in (cs.get("upcoming") or []) if is_na(m) and m_date(m) == today]
-    finished_all = sorted([m for m in (cs.get("matches") or []) if m.get("t") and is_na(m)], key=lambda m: m["t"], reverse=True)
-    finished_today = [m for m in finished_all if m_date(m) == today]
-    today_n = len(live) + len(upcoming) + len(finished_today)
-    if today_n:
-        # live, then upcoming, then latest finished, cap 5
-        chosen, rem = list(live), 5 - len(live)
-        if rem > 0:
-            chosen += upcoming[:rem]
-            rem = 5 - len(chosen)
-        if rem > 0:
-            chosen += finished_today[:rem]
-        res_title, res_meta = "CS2 Matches Today · ESEA NA", "NA"
-    else:
-        chosen = [m for m in finished_all if m_date(m) == yday][:5] or finished_all[:5]
-        res_title, res_meta = "Latest CS2 Results · ESEA NA", "last night"
+    finished = sorted([m for m in (cs.get("matches") or []) if m.get("t") and is_na(m)],
+                      key=lambda m: m["t"], reverse=True)[:10]
+    html, last = "", ""
+    if live or upcoming:
+        html += '<div class="hb-day">Today</div>'
+        for m in live[:6]:
+            html += cs_row(m, "live")
+        for m in upcoming[: max(0, 6 - len(live))]:
+            html += cs_row(m, "up")
+    for m in finished:
+        lab = day_label(m.get("t"), today)
+        if lab != last:
+            html += f'<div class="hb-day">{e(lab)}</div>'
+            last = lab
+        html += cs_row(m, "done")
+    if not html:
+        html = '<div class="empty">No NA matches tracked yet.</div>'
+    html += f'<div class="hb-more">{path("cs2/results/", "All NA results »")} {path("cs2/today/", "Matches today »")}</div>'
+    today_n = len(live) + len(upcoming) + sum(1 for m in (cs.get("matches") or []) if is_na(m) and m_date(m) == today)
+    return html, today_n
 
-    def res_row(m, is_live=False, is_up=False):
-        w = m.get("winner")
-        t1, t2 = m.get("t1") or {}, m.get("t2") or {}
-        if is_live:
-            score, c1, c2 = "LIVE", "", ""
-        elif is_up:
-            score, c1, c2 = "vs", "", ""
+
+def results_val(val, today):
+    rows = sorted((val.get("results") or []), key=lambda m: str(m.get("ts") or ""), reverse=True)[:10]
+    html, last = "", ""
+    for m in rows:
+        lab = day_label(m.get("ts"), today) if m.get("ts") else ""
+        if lab != last:
+            html += f'<div class="hb-day">{e(lab)}</div>'
+            last = lab
+        w1, w2 = m.get("winner") == 0, m.get("winner") == 1
+        mid = (f'<b class="{"w" if w1 else "l"}">{e(m.get("score1"))}</b><span class="hb-c">:</span>'
+               f'<b class="{"w" if w2 else "l"}">{e(m.get("score2"))}</b>')
+        ev = short_ev(m.get("event") or "")
+        evs = re.sub(r"^.*?(Finals?|Qualifier|Stage \d|Split \d).*$", r"\1", ev, flags=re.I)[:14] if ev else ""
+        inner = (
+            f'<span class="hb-tm hb-a{" w" if w1 else ""}">{e(m.get("team1"))}</span>'
+            f'<span class="hb-sc">{mid}</span>'
+            f'<span class="hb-tm hb-b{" w" if w2 else ""}">{e(m.get("team2"))}</span>'
+            f'<span class="hb-dv hb-ev" title="{e(m.get("event") or "")}">{e(evs)}</span>'
+        )
+        u = safe_url(m.get("url"))
+        mid_id = re.search(r"vlr\.gg/(\d+)", str(m.get("url") or ""))
+        href = f"match/val/{mid_id.group(1)}/" if mid_id else ""
+        if href:
+            html += f'<a class="hb-row" href="{e(href)}">{inner}</a>'
+        elif u:
+            html += f'<a class="hb-row" href="{e(u)}" target="_blank" rel="noopener">{inner}</a>'
         else:
-            score = str(m.get("s1")) + ":" + str(m.get("s2"))
-            c1, c2 = ("win" if w == 1 else "lose"), ("win" if w == 2 else "lose")
-        when = e(pt(m.get("t"), "%-I:%M %p"))
-        mid = ext(room_url(m), score) if (room_url(m) and not is_up) else e(score)
-        meta = cs_div_map(m)
-        meta_html = f'<div class="res-divmap">{e(meta)}</div>' if meta else ""
-        return (f'<tr><td class="dim">{when}{meta_html}</td>'
-                f'<td class="n {c1}">{ext(team_url(t1), t1.get("name"))}</td>'
-                f'<td class="score">{mid}</td>'
-                f'<td class="{c2}">{ext(team_url(t2), t2.get("name"))}</td>'
-                f'<td class="hide-sm">{e(meta)}</td></tr>')
+            html += f'<div class="hb-row">{inner}</div>'
+    if not html:
+        html = '<div class="empty">No Valorant results yet.</div>'
+    html += f'<div class="hb-more">{path("valorant/results/", "All Valorant results »")}</div>'
+    return html
 
-    rr = []
-    if today_n:
-        for m in live:
-            rr.append(res_row(m, is_live=True))
-        for m in [x for x in chosen if x in upcoming]:
-            rr.append(res_row(m, is_up=True))
-        for m in [x for x in chosen if x in finished_today]:
-            rr.append(res_row(m))
+
+def news_box(d, now):
+    items = sorted(((d.get("news") or {}).get("items") or []), key=lambda n: n.get("date") or "", reverse=True)
+    pick, seen = [], set()
+    for n in items:
+        if not n.get("title") or not n.get("url"):
+            continue
+        k = n["title"].lower()[:40]
+        if k in seen:
+            continue
+        seen.add(k)
+        pick.append(n)
+        if len(pick) >= 9:
+            break
+    if not pick:
+        return ""
+    tags = {"CS": "CS2", "VAL": "Valorant", "ESPORTS": "Esports"}
+
+    def row_html(n, lead=False):
+        t = str(n.get("tag") or "ESPORTS").upper()
+        chip = tags.get(t, t)
+        when = ago(n.get("date"), now) if n.get("date") else ""
+        src = n.get("source") or ""
+        meta = (f'<span class="hb-chip hb-{e(t.lower())}">{e(chip)}</span>{e(src)}'
+                + (f" · {e(when)}" if when else ""))
+        body = f'<span class="hb-nt">{e(n["title"])}</span><span class="hb-nm">{meta}</span>'
+        u = safe_url(n.get("url"))
+        cls = "hb-n lead" if lead else "hb-n"
+        if u:
+            return f'<a class="{cls}" href="{e(u)}" target="_blank" rel="noopener">{body}</a>'
+        return f'<div class="{cls}">{body}</div>'
+
+    inner = row_html(pick[0], True) + '<div class="hb-nl">' + "".join(row_html(n) for n in pick[1:]) + "</div>"
+    return hb_box("hb-news", "Top stories", path("news/", "all news »"), inner)
+
+
+def rank_box(d, data_path):
+    rk = (load_sidecar(data_path, "rank.json") or {}) if data_path else {}
+    teams = [t for t in (rk.get("teams") or []) if t.get("region") == "NA"]
+    teams.sort(key=lambda t: t.get("rank_region") or 99)
+    teams = teams[:10]
+    if teams:
+        esb = '<table class="hb-tbl"><tbody>' + "".join(
+            "<tr>"
+            f'<td class="hb-rk">{e(t.get("rank_region"))}</td>'
+            f'<td class="hb-mv">{arrow_html(t)}</td>'
+            f'<td class="hb-nm2">{path("team/cs2/" + t["id"] + "/", t.get("name")) if t.get("id") else e(t.get("name"))}'
+            f'<small>{e(hb_div(t.get("division")))}</small></td>'
+            f'<td class="hb-pt">{int(round(float(t.get("pts") or 0)))}</td></tr>'
+            for t in teams
+        ) + f'</tbody></table><div class="hb-more">{path("cs2/ranking/na/", "Full NA ranking »")}</div>'
+        labels, panes = ["ESB Top 10"], [esb]
     else:
-        for m in chosen:
-            rr.append(res_row(m))
+        labels, panes = [], []
+    for dv in na_first((d.get("cs") or {}).get("divisions") or []):
+        if dv.get("region") != "NA" or not dv.get("teams"):
+            continue
+        lab = hb_div(dv.get("division")) or dv.get("division")
+        slug = f"cs2/{(dv.get('region') or 'na').lower()}-{(dv.get('division') or '').lower()}/"
+        rows = "".join(
+            "<tr>"
+            f'<td class="hb-rk">{e(t.get("rank"))}</td>'
+            f'<td class="hb-nm2">{path("team/cs2/" + t["id"] + "/", t.get("name")) if t.get("id") else e(t.get("name"))}</td>'
+            f'<td class="hb-wl">{e(t.get("w"))}-{e(t.get("l"))}</td>'
+            f'<td class="hb-pt">{e(t.get("pts"))} pts</td></tr>'
+            for t in (dv.get("teams") or [])[:5]
+        )
+        labels.append(lab)
+        panes.append(f'<table class="hb-tbl"><tbody>{rows}</tbody></table>'
+                     f'<div class="hb-more">{path(slug, "Full " + (dv.get("division") or "") + " standings »")}</div>')
+    if not panes:
+        return ""
+    season = (d.get("cs") or {}).get("season") or {}
+    meta = f'season {e(season.get("number"))}' if season.get("number") else ""
+    return hb_box("hb-rank", "NA Team Ranking", meta, hb_tabs(labels) + hb_panes(panes))
 
-    res_box = std(res_title, res_meta,
-                 '<div class="res-hint">Score is rounds won, first to 13.</div>'
-                 + ('<div class="rankbox"><table class="tbl res"><thead><tr><th class="first">Time</th><th class="n">Team 1</th><th class="c">Score</th><th>Team 2</th><th class="hide-sm">Division</th></tr></thead><tbody>'
-                 + "".join(rr) + "</tbody></table></div>" if rr else '<div class="empty">No NA matches scheduled yet today.</div>'),
-                 "today-board")
-    picks_box = na_picks_box(d, data_path) if data_path else ""
-    parts.append('<div class="gcards home-gcards">' + cs2_card + res_box + picks_box + val_card + "</div>")
 
-    # side news (right rail only; no duplicate block in the main column)
+def players_box(d, data_path):
+    rk = (load_sidecar(data_path, "rank.json") or {}) if data_path else {}
+    labels, panes = [], []
+    for key, lab, slug in (("NA Advanced", "Adv", "na-advanced"),
+                           ("NA Main", "Main", "na-main"),
+                           ("NA Intermediate", "Int", "na-intermediate")):
+        lst = ((rk.get("top20") or {}).get(key) or [])[:5]
+        if not lst:
+            continue
+        rows = "".join(
+            "<tr>"
+            f'<td class="hb-rk">{i}</td>'
+            f'<td class="hb-nm2">{path("player/cs2/" + t.get("nick") + "/", t.get("nick"))}'
+            + (f'<small>{e(t.get("team"))}</small>' if t.get("team") else "")
+            + f'</td><td class="hb-pt">{float(t.get("rating") or 0):.2f}</td></tr>'
+            for i, t in enumerate(lst, 1)
+        )
+        labels.append(lab)
+        panes.append(f'<table class="hb-tbl"><tbody>{rows}</tbody></table>'
+                     f'<div class="hb-more">{path("cs2/top20/" + slug + "/", "Top 20 »")}</div>')
+    vp = ((d.get("valorant") or {}).get("top_players") or [])[:5]
+    if vp:
+        rows = "".join(
+            "<tr>"
+            f'<td class="hb-rk">{i}</td>'
+            f'<td class="hb-nm2">{path("player/val/" + (p.get("name") or "") + "/", p.get("name"))}'
+            + (f'<small>{e(p.get("team_name"))}</small>' if p.get("team_name") else "")
+            + f'</td><td class="hb-pt">{float(p.get("rating") or 0):.2f}</td></tr>'
+            for i, p in enumerate(vp, 1)
+        )
+        labels.append("Valorant")
+        panes.append(f'<table class="hb-tbl"><tbody>{rows}</tbody></table>'
+                     f'<div class="hb-more">{path("valorant/players/", "All Valorant players »")}</div>')
+    if not panes:
+        return ""
+    return hb_box("hb-players", "Top Players", "by rating", hb_tabs(labels) + hb_panes(panes))
+
+
+def events_box(d, now):
+    s = (d.get("cs") or {}).get("season") or {}
+    html = ""
+    if s.get("end"):
+        try:
+            end = datetime.fromisoformat(str(s["end"]).replace("Z", "+00:00"))
+            start = datetime.fromisoformat(str(s.get("start") or "").replace("Z", "+00:00")) if s.get("start") else None
+        except (TypeError, ValueError):
+            end, start = None, None
+        if end:
+            secs = (end - now).total_seconds()
+            if secs <= 0:
+                left_s = "finished"
+            else:
+                left = int(secs // 86400) + (1 if secs % 86400 else 0)
+                left_s = f"{left} day{'s' if left != 1 else ''} left"
+            if start and end > start:
+                pct = max(0, min(100, round((now - start).total_seconds() / (end - start).total_seconds() * 100)))
+            else:
+                pct = 0
+            teams = s.get("team_count")
+            team_s = f" · {int(teams):,} teams" if teams else ""
+            html += (
+                f'<div class="hb-ev"><div class="hb-ev-t"><b>CS2 {e(s.get("name") or "Season")}</b>'
+                f'<span>{e(left_s)}</span></div><div class="hb-bar" aria-hidden="true"><i style="width:{pct}%"></i></div>'
+                f'<div class="hb-ev-s">{e(pt(s.get("start"), "%b %-d"))} – {e(pt(s.get("end"), "%b %-d"))}{team_s}</div></div>'
+            )
+    evs = [v for v in ((d.get("valorant") or {}).get("event_list") or [])
+           if v.get("status") in ("ongoing", "upcoming")][:4]
+    for v in evs:
+        chip = "Ongoing" if v.get("status") == "ongoing" else "Upcoming"
+        cls = "live" if v.get("status") == "ongoing" else "soon"
+        html += (
+            f'<a class="hb-ev" href="valorant/events/"><div class="hb-ev-t"><b>{e(short_ev(v.get("title")))}</b>'
+            f'<span class="hb-chip hb-{cls}">{chip}</span></div>'
+            f'<div class="hb-ev-s">{e(v.get("circuit") or "")} · {e(v.get("dates") or "")}</div></a>'
+        )
+    if not html:
+        return ""
+    return hb_box("hb-events", "Season &amp; Events", path("valorant/events/", "all events »"), html)
+
+
+def path_card(game, name, sub, teaser, href, btns):
+    b = "".join(f'<a class="gbtn" href="{e(u)}">{e(t)}</a>' for t, u in btns)
+    return (f'<section class="gcard g-{game}" aria-label="{e(name)}">'
+            f'<a class="gc-head" href="{e(href)}"><span class="gc-name">{e(name)}</span>'
+            f'<span class="gc-sub">{e(sub)} »</span></a>'
+            f'<div class="gc-teaser">{teaser or "<span class=dim>No data yet.</span>"}</div>'
+            f'<div class="gc-btns">{b}</div></section>')
+
+
+def render(d, data_path=""):
+    """v5.22 home board snapshot: results, stories, ranking, players, events, two game cards (NA first)."""
+    cs, val = d.get("cs") or {}, d.get("valorant") or {}
+    upd = pt(d.get("fetched_at"))
+    now = datetime.now(PT)
+    today = now.date()
+    intro = std("Esports Scoreboard", "updated " + e(upd),
+                '<div class="infobox hub-intro">Amateur &amp; semi-pro esports: ESEA League CS2, Valorant Challengers and Game Changers. '
+                "This is a static snapshot; with JavaScript enabled you get every division, team and player page, match scoreboards and search. All times Pacific.</div>")
+    divs = [dv for dv in na_first(cs.get("divisions")) if dv.get("teams")]
+    d0 = divs[0] if divs else None
+    cs_t = " · ".join(x for x in [
+        e(cs.get("season", {}).get("name")) if cs.get("season") else "",
+        (f'{e(d0.get("region"))} {e(d0.get("division"))} leader <b>{e(d0["teams"][0].get("name"))}</b>' if d0 else "")] if x)
+    evs = val.get("events") or val.get("event_list") or []
+    tp = (val.get("top_players") or [None])[0]
+    val_t = " · ".join(x for x in [
+        f"{len(evs)} events tracked" if evs else "",
+        (f'top player <b>{e(tp.get("name"))}</b> ({float(tp.get("rating") or 0):.2f})' if tp else "")] if x)
+    cards = ('<div class="gcards hb-cards">'
+             + path_card("cs2", "Counter-Strike 2", "ESEA League", cs_t, "cs2/",
+                         [("Standings", "cs2/"), ("Results", "cs2/results/"),
+                          ("Top Players", "cs2/players/"), ("Matches Today", "cs2/today/")])
+             + path_card("valorant", "Valorant", "Challengers / Game Changers", val_t, "valorant/",
+                         [("Events", "valorant/events/"), ("Results", "valorant/results/"),
+                          ("Top Players", "valorant/players/")])
+             + "</div>")
+    picks = na_picks_box(d, data_path) if data_path else ""
+    if not picks:
+        picks = empty_picks(d)
+    cs_pane, today_n = results_cs(cs, today)
+    val_pane = results_val(val, today)
+    res_meta = (f"{today_n} NA match{'es' if today_n != 1 else ''} today" if today_n else "latest first")
+    results = hb_box("hb-results", "Results", res_meta,
+                     hb_tabs(["CS2 · NA", "Valorant"]) + hb_panes([cs_pane, val_pane]))
+    main = f'<div class="hb-main">{picks}{results}{news_box(d, now)}{cards}</div>'
+    rail = f'<div class="hb-rail">{rank_box(d, data_path)}{players_box(d, data_path)}{events_box(d, now)}</div>'
+    parts = [intro, f'<div class="hb">{main}{rail}</div>']
+
     news = sorted((d.get("news") or {}).get("items") or [], key=lambda n: n.get("date") or "", reverse=True)
     side = "".join(f'<li>{ext(n.get("url"), n.get("title"))}<span class="cnt">{e(pt(n.get("date"), "%b %-d"))}</span></li>' for n in news[:8])
-    # compact left-rail NA list
+
+    def m_date(m):
+        try:
+            return datetime.fromisoformat(str(m.get("t")).replace("Z", "+00:00")).astimezone(PT).date()
+        except (TypeError, ValueError):
+            return None
+    finished_all = sorted([m for m in (cs.get("matches") or []) if m.get("t") and m.get("region") == "NA"],
+                          key=lambda m: m["t"], reverse=True)
+    chosen = finished_all[:5]
     side_na_items = []
-    for m in (chosen[:5] if chosen else []):
+    for m in chosen:
         t1, t2 = m.get("t1") or {}, m.get("t2") or {}
-        is_l, is_u = m in live, m in upcoming
-        score = "LIVE" if is_l else ("vs" if is_u else f'{m.get("s1")}:{m.get("s2")}')
+        score = f'{m.get("s1")}:{m.get("s2")}'
         when = pt(m.get("t"), "%-I:%M %p") if m.get("t") else ""
+        href = f"match/cs2/{m.get('id')}/" if re.match(r"^[0-9a-z-]+$", str(m.get("id") or ""), re.I) else ""
+        sc = path(href, score) if href else e(score)
+        t1h = path("team/cs2/" + t1["id"] + "/", t1.get("name")) if t1.get("id") else e(t1.get("name"))
+        t2h = path("team/cs2/" + t2["id"] + "/", t2.get("name")) if t2.get("id") else e(t2.get("name"))
         side_na_items.append(
-            f'<li class="na-side-item"><span class="na-sides">{ext(team_url(t1), t1.get("name"))} <b class="na-sc">{e(score)}</b> {ext(team_url(t2), t2.get("name"))}</span>'
+            f'<li class="na-side-item"><span class="na-sides">{t1h} <b class="na-sc">{sc}</b> {t2h}</span>'
             f'<span class="cnt">{e((when + " " if when else "") + cs_div_map(m))}</span></li>'
         )
     side_na = "".join(side_na_items) or '<li class="note">No NA matches yet today.</li>'
@@ -305,6 +615,7 @@ def render(d, data_path=""):
     desc = ("Esports Scoreboard - ESEA League CS2 standings and results" + (f" (leaders {', '.join(leaders)})" if leaders else "")
             + ", Valorant tier-2 results and esports news." + (f" Updated {upd}." if upd else ""))
     return "".join(parts), side, side_na, upd, desc
+
 
 
 class _Check(HTMLParser):
@@ -371,8 +682,9 @@ def check_page(page):
     else:
         if not well_formed(m.group(1)):
             probs.append("prerendered #view is not well-formed")
-        if m.group(1).count('class="std-header"') < 2 or m.group(1).count('class="gcard ') != 2:
-            probs.append("prerendered #view is missing sections (2 boxes + 2 game cards expected)")
+        v = m.group(1)
+        if 'class="hb"' not in v or 'id="hb-results"' not in v or v.count('class="gcard ') != 2:
+            probs.append("prerendered #view is missing the home board (results + 2 game cards expected)")
         if re.search(r'href="#', m.group(1)):
             probs.append("prerendered #view contains #route links (need JavaScript)")
     return probs

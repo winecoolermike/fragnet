@@ -11,7 +11,7 @@ import os, re, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAMES = {"a": "Scoreline", "b": "Press Row", "c": "Matchday", "a2": "Scoreline 2"}
-LAYERS = {"a2": ["a", "a2"]}   # a2 builds on a
+LAYERS = {"a2": ["a", "a2", "home"]}   # a2 builds on a
 
 
 def active():

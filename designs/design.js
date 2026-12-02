@@ -114,7 +114,7 @@
       if (h1 && !h1.querySelector(".dz-bd") && !v.querySelector(".team-logo")) h1.insertBefore(badge(h1.textContent, "dz-bd-lg"), h1.firstChild);
     }
     if (t === "home" && !v.querySelector("#na-picks") && !v.querySelector("#dz-picks")) {
-      var g = v.querySelector(".home-gcards");
+      var g = v.querySelector(".hb-main") || v.querySelector(".home-gcards");
       if (g && window.ESB_PREDS) {
         var box = document.createElement("div");
         box.id = "dz-picks"; box.className = "std";
