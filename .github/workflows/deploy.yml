@@ -149,6 +149,10 @@ jobs:
         continue-on-error: true   # the app falls back to the whole teams.js
         run: python split_teams.py dist
 
+      - name: Extra CS2 player stats files (pstats-na.js, pstats-eu.js; archive data/esea-s<N>-pstats.json)
+        continue-on-error: true   # the app then shows the player tables without the extra columns
+        run: python pstats.py dist
+
       - name: Spotlights and weekly roundups
         continue-on-error: true
         run: python spotlight.py dist --archive roundups

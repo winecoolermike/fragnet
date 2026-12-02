@@ -28,6 +28,7 @@ from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo
 
 import history
+import pstats
 import feedparser
 import requests
 from bs4 import BeautifulSoup
@@ -886,6 +887,7 @@ def fetch_matches(out, prev, conf_champs, season_page, same_season):
     out["_extra"]["upcoming"] = sorted((m for k in upc for m in upc[k] if m["id"] not in kept), key=lambda m: m.get("t") or "")
     out["live"] = live
     hinfo = update_history(out, fin, matches, conf_champs)
+    update_pstats(out, fin, matches)
     out["matches_meta"] = {"fetched_at": now_iso(), "stale": False, "requests": nreq, "list_requests": nlist, "history": hinfo,
                            "stats_requests": nstats, "stats_reused": nreuse, "stats_retried": nretry, "stats_backfilled": nfixed,
                            "with_maps": sum(1 for m in matches if m.get("maps")), "live": len(live)}
@@ -964,6 +966,37 @@ def update_history(out, fin, matches, conf_champs):
         return {"rows": len(h["rows"]), "added": n_new, "backfilled": n_bf, "requests": used, "pending": pending, "written": wrote}
     except Exception as e:   # never break the data refresh over the archive
         print("[history] skipped:", short_err(e))
+        return None
+
+
+# Dec 2026: extra CS2 player stats (pstats.py): clutches, entry duels, utility damage, flashes, multi-kills, summed per player
+# and division from /matches/{id}/stats. Each finished match is added once (committed archive), a few requests per run.
+PSTATS_MAX_REQ = int(os.environ.get("ESB_PSTATS_MAX_REQ", 60))   # per run; the season backfill (tools/backfill_pstats.py) does the bulk
+
+
+def update_pstats(out, fin, matches):
+    try:
+        if not FACEIT_API_KEY:
+            return None
+        season = out.get("season") or {}
+        path, hpath = pstats.path_for(season), history.path_for(season)
+        if not path or not hpath:
+            return None
+        h = history.load(season, hpath)
+        history.merge(h, matches)
+        history.merge(h, [m for k in fin for m in fin[k]])
+        rows = history.to_matches(h)
+        a = pstats.load(season, path)
+        added, used, err = pstats.catch_up(a, rows, lambda mid: data_api(f"/matches/{quote(mid, safe='')}/stats"), PSTATS_MAX_REQ)
+        left = len(pstats.pending(a, rows))
+        # write when something was added and the file is pstats.SAVE_EVERY_H (3 h) old, or while the catch-up is still running
+        wrote = pstats.save(a, path, force=bool(added and left), now=None) if added else False
+        want, have = pstats.coverage(a, rows)
+        print(f"[pstats] {have}/{want} matches in the player-stats archive (+{added} this run, {used} request(s), {left} pending); "
+              f"file {'written' if wrote else 'unchanged'}" + (f"; stopped: {err}" if err else ""))
+        return {"added": added, "requests": used, "pending": left}
+    except Exception as e:   # never break the data refresh over the extra stats
+        print("[pstats] skipped:", short_err(e))
         return None
 
 
@@ -1282,13 +1315,16 @@ def vlr_event_stats(ev):
             rnd = as_int(col("rnd"))
             if not rnd:
                 continue
+            clm = re.match(r"^\s*(\d+)\s*/\s*(\d+)\s*$", col("cl") or "")   # clutches won / clutch attempts ("9 / 32")
             rows.append({"name": norm(nm.get_text(" ", strip=True)), "pid": pid.group(1) if pid else None,
                          "tag": norm(tag.get_text(" ", strip=True)) if tag else "", "cc": cc.upper()[:2],
                          "agents": agents[:3], "maps": as_int(col("maps")), "rnd": rnd,
                          "rating": as_float(col("rating2") or col("rating")), "acs": as_float(col("acs")), "kd": as_float(col("kd")),
                          "kast": as_float(col("kast").rstrip("%")), "adr": as_float(col("adr")),
                          "hs": as_float(col("hsp").rstrip("%")), "k": as_int(col("k")), "d": as_int(col("d")),
-                         "a": as_int(col("a"))})
+                         "a": as_int(col("a")),
+                         "clw": int(clm.group(1)) if clm else None, "cla": int(clm.group(2)) if clm else None,
+                         "fk": as_int(col("fk")), "fd": as_int(col("fd"))})
         except Exception:
             continue
     return rows
@@ -1317,7 +1353,8 @@ def vlr_team(tid):
             "url": f"{VLR}/team/{tid}", "roster": roster, "fetched_at": now_iso()}
 
 
-VAL_PCOLS = ("name", "pid", "tag", "cc", "agents", "maps", "rnd", "rating", "acs", "kd", "kast", "adr", "hs", "k", "d", "a", "ev", "team")
+VAL_PCOLS = ("name", "pid", "tag", "cc", "agents", "maps", "rnd", "rating", "acs", "kd", "kast", "adr", "hs", "k", "d", "a", "ev", "team",
+             "clw", "cla", "fk", "fd")   # Dec 2026: clutches won / attempts, first kills / first deaths
 
 
 VETO_RE = re.compile(r"\b(ban|pick|remains)\b", re.I)
@@ -1410,8 +1447,8 @@ def fetch_vlr_depth(out, prev):
         eid = (re.search(r"/event/(\d+)/", ev.get("url") or "") or [None, None])[1]
         if not eid:
             continue
-        # rows saved while vlr.gg's rating column was unread (rating 0 with KAST > 0) are read again once
-        if ev.get("cached") and prev_rows.get(eid) and not any(r_.get("kast") and not r_.get("rating") for r_ in prev_rows[eid]):
+        # rows saved while vlr.gg's rating column was unread (rating 0 with KAST > 0), or before Dec 2026 (no clutches / first kills), are read again once
+        if ev.get("cached") and prev_rows.get(eid) and "cla" in cols and not any(r_.get("kast") and not r_.get("rating") for r_ in prev_rows[eid]):
             rows += prev_rows[eid]
             n_cached += 1
             ev["n_players"] = len(prev_rows[eid])
@@ -1488,12 +1525,16 @@ def fetch_vlr_depth(out, prev):
     for r_ in rows:
         k = r_.get("pid") or r_["name"].lower()
         a = agg.setdefault(k, {"name": r_["name"], "pid": r_.get("pid"), "cc": r_.get("cc"), "rnd": 0, "maps": 0,
-                               "k": 0, "d": 0, "a": 0, "_w": {}, "agents": {}, "events": [], "team": None, "tag": "", "_tagr": 0})
+                               "k": 0, "d": 0, "a": 0, "clw": 0, "cla": 0, "fk": 0, "fd": 0, "_cl": 0, "_w": {}, "agents": {}, "events": [], "team": None, "tag": "", "_tagr": 0})
         n = r_["rnd"]
         a["rnd"] += n
         a["maps"] += r_.get("maps") or 0
-        for f in ("k", "d", "a"):
+        for f in ("k", "d", "a", "fk", "fd"):
             a[f] += r_.get(f) or 0
+        if r_.get("cla") is not None:          # clutch counts only where the event page had them
+            a["clw"] += r_.get("clw") or 0
+            a["cla"] += r_["cla"]
+            a["_cl"] += n
         for f in ("rating", "acs", "kast", "adr", "hs"):
             a["_w"][f] = a["_w"].get(f, 0) + (r_.get(f) or 0) * n
         for i, ag in enumerate(r_.get("agents") or []):
@@ -1578,8 +1619,8 @@ def fetch_vlr_depth(out, prev):
                                  note=f"{m_req} request(s), {len(mres)} of {n_res} results have match details (cached)" + (f"; errors: {'; '.join(m_err[:3])}" if m_err else ""),
                                  reason=None if (mres or not n_res) else ("; ".join(m_err[:3]) or "no match details parsed")))
     out["_val"] = {"player_cols": list(VAL_PCOLS), "players": [[r_.get(c) for c in VAL_PCOLS] for r_ in rows], "matches": mres,
-                   "agg": [[p.get(c) for c in ("name", "pid", "cc", "team", "tag", "rnd", "maps", "rating", "acs", "kd", "kast", "adr", "hs", "k", "d", "a", "rank")] + [p.get("agents"), p.get("events")] for p in players],
-                   "agg_cols": ["name", "pid", "cc", "team", "tag", "rnd", "maps", "rating", "acs", "kd", "kast", "adr", "hs", "k", "d", "a", "rank", "agents", "events"],
+                   "agg": [[p.get(c) for c in ("name", "pid", "cc", "team", "tag", "rnd", "maps", "rating", "acs", "kd", "kast", "adr", "hs", "k", "d", "a", "rank")] + [p.get("agents"), p.get("events")] + [p.get(c) for c in ("clw", "cla", "fk", "fd")] for p in players],
+                   "agg_cols": ["name", "pid", "cc", "team", "tag", "rnd", "maps", "rating", "acs", "kd", "kast", "adr", "hs", "k", "d", "a", "rank", "agents", "events", "clw", "cla", "fk", "fd"],
                    "teams": teams}
 
 

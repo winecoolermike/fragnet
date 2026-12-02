@@ -330,6 +330,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
   .tbl{font-size:12.5px}
   .tbl td{padding:5px 4px;max-width:140px}
   .tbl .hide-sm{display:none}
+  .tbl.cs-more td,.tbl.val-more td,.tbl.cs-more th,.tbl.val-more th{padding-left:3px;padding-right:3px}   /* v5.21: more-stats boards fit a 390 px phone */
+  .tbl.cs-more td.rk,.tbl.val-more td.rk,.tbl.cs-more th.first,.tbl.val-more th.first{width:34px;min-width:0}
   .tbl.res col{width:auto!important}
   .tbl.res col.hide-sm{display:none}
   .listbox .item{grid-template-columns:52px minmax(0,1fr);row-gap:0}

@@ -199,4 +199,8 @@ body{font-size:15px;line-height:1.55}
   .rt-cs2 .rankbox:has(> table.tbl:not(.res)) .tbl td,.rt-cs2 .rankbox:has(> table.tbl:not(.res)) .tbl thead th{padding-left:5px;padding-right:5px}
   .rt-cs2 .rankbox:has(> table.tbl:not(.res)) .tbl thead th{position:sticky;top:var(--dz-hdr-h);z-index:5;box-shadow:0 1px 0 var(--dz-line)}
   #today-board{padding:16px}
+  /* v5.21: the more-stats boards fit a 390 px phone */
+  .tbl.cs-more td,.tbl.val-more td,.tbl.cs-more thead th,.tbl.val-more thead th{padding-left:4px;padding-right:4px}
+  .tbl.cs-more td.rk,.tbl.val-more td.rk,.tbl.cs-more thead th.first,.tbl.val-more thead th.first{width:32px;min-width:0;padding-left:2px;padding-right:2px}
+  .tbl.cs-more td.rk span,.tbl.val-more td.rk span{min-width:22px;padding:2px 3px}
 }

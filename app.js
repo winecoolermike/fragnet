@@ -279,6 +279,37 @@
     sc.onerror = function () { done(false); };
     document.head.appendChild(sc);
   }
+  /* ----- lazy pstats-<region>.js (v5.21): extra CS2 season stats per player and division (clutches, entries, utility, flashes, multi-kills) ----- */
+  var PS_ST = {}, PSC = {}, PS_MINA = { clutch: 5, entry: 8 };   // rate stats need a minimum sample: 5 clutch attempts, 8 entry duels, MINR() rounds
+  function psRerender() { if (/^#(player\/cs2|cs2\/players)/.test(curHash())) { KEEP_SCROLL = true; route(); } }
+  function loadPS(region) {
+    if (!region || (window.ESB_PS && window.ESB_PS[region])) { if (region) PS_ST[region] = "ok"; return; }
+    if (PS_ST[region]) return;
+    PS_ST[region] = "loading";
+    var sc = document.createElement("script");
+    sc.src = "pstats-" + String(region).toLowerCase() + ".js?v=" + encodeURIComponent(D.fetched_at || "");
+    sc.onload = function () { PS_ST[region] = window.ESB_PS && window.ESB_PS[region] ? "ok" : "fail"; psRerender(); };
+    sc.onerror = function () { PS_ST[region] = "fail"; psRerender(); };
+    document.head.appendChild(sc);
+  }
+  function psIndex(region) {
+    var x = window.ESB_PS && window.ESB_PS[region];
+    if (!x) return null;
+    if (PSC[region] && PSC[region].src === x) return PSC[region].idx;
+    var idx = {};
+    (x.rows || []).forEach(function (r) { var o = {}; x.cols.forEach(function (c, i) { o[c] = r[i]; }); idx[fold(o.nick) + "|" + o.division] = o; });
+    PSC[region] = { src: x, idx: idx };
+    return idx;
+  }
+  /* derived extra stats of one CS2 player row, or null (not loaded, nothing archived, or the archive covers < 90% of the player's rounds).
+     Rates below their minimum sample are -1 (shown as a dash, sorted last). */
+  function psOf(p) {
+    var idx = psIndex(p.region), r = idx && idx[fold(p.nick) + "|" + p.division];
+    if (!r || !num(r.rnd) || (num(p.rounds) && r.rnd < 0.9 * num(p.rounds))) return null;
+    var ca = r.c1a + r.c2a, cw = r.c1w + r.c2w, enough = r.rnd >= MINR();
+    return { rnd: r.rnd, cw: cw, ca: ca, cp: ca >= PS_MINA.clutch ? cw / ca * 100 : -1, ek: r.ew, ec: r.ec, ep: r.ec >= PS_MINA.entry ? r.ew / r.ec * 100 : -1,
+      ud: r.ud, udr: enough ? r.ud / r.rnd : -1, ef: r.ef, efr: enough ? r.ef / r.rnd : -1, k3: r.k3 + r.k4 + r.k5, sn: r.sn, mp: r.mp };
+  }
   function rowsOf(cols, rows) { return (rows || []).map(function (r) { var o = {}; cols.forEach(function (c, i) { o[c] = r[i]; }); return o; }); }
   function valX() {
     var x = window.FRAGNET_VAL;
@@ -466,12 +497,13 @@
      State lives in the hash: <base>[/<division>][/s-<sort>][/m-<min rounds>][/p<n>|/all] */
   var MIN_OPTS = [0, 20, 50, 100];
   function boardOpts(parts, sorts, defs, ids) {
-    var o = { div: defs.div || "", sort: defs.sort, min: defs.min, page: 1, all: false };
+    var o = { div: defs.div || "", sort: defs.sort, min: defs.min, page: 1, all: false, more: false };
     (parts || []).forEach(function (t) {
       if (ids && ids.indexOf(t) >= 0) o.div = t;
       else if (/^s-/.test(t) && sorts.some(function (x) { return x[0] === t.slice(2); })) o.sort = t.slice(2);
       else if (/^m-\d+$/.test(t) && MIN_OPTS.indexOf(+t.slice(2)) >= 0) o.min = +t.slice(2);
       else if (t === "all") o.all = true;
+      else if (t === "more") o.more = true;
       else if (/^p\d+$/.test(t)) o.page = Math.max(1, +t.slice(1));
     });
     return o;
@@ -484,6 +516,7 @@
     if (x.div) p.push(x.div);
     if (x.sort !== defs.sort) p.push("s-" + x.sort);
     if (x.min !== defs.min) p.push("m-" + x.min);
+    if (x.more) p.push("more");
     if (x.all) p.push("all"); else if (x.page > 1) p.push("p" + x.page);
     return p.join("/");
   }
@@ -500,7 +533,10 @@
   }
   function boardFrame(base, o, defs, sorts, total, rowsFn, extraSegs) {
     var pages = Math.max(1, Math.ceil(total / PER_PAGE)), pg = Math.min(o.page, pages), shown = o.all ? null : pg;
-    var segs = (extraSegs ? '<div class="segs">' + extraSegs + "</div>" : "") + '<div class="segs segs2">' +
+    // v5.21: "Columns" toggle (core / more stats) on the boards that have extra stats
+    var colSeg = o.moreSorts ? seg("Columns", [["Core", boardHash(base, o, { more: false, sort: (o.coreSorts || sorts).some(function (x) { return x[0] === o.sort; }) ? o.sort : defs.sort, page: 1 }, defs), !o.more],
+      ["More stats", boardHash(base, o, { more: true, sort: o.moreSorts.some(function (x) { return x[0] === o.sort; }) ? o.sort : defs.sort, page: 1 }, defs), o.more]]) : "";
+    var segs = (extraSegs ? '<div class="segs">' + extraSegs + "</div>" : "") + '<div class="segs segs2">' + colSeg +
       seg("Sort", sorts.map(function (x) { return [x[1], boardHash(base, o, { sort: x[0], page: 1 }, defs), o.sort === x[0]]; })) +
       seg("Min. rounds", MIN_OPTS.map(function (m) { return [String(m), boardHash(base, o, { min: m, page: 1 }, defs), o.min === m]; })) + "</div>";
     var pbase = boardHash(base, o, { page: 1, all: false }, defs);
@@ -849,11 +885,20 @@
       "<h3>Upset of the week</h3><p>" + esc((spotX() && spotX().upset_rule) || "An upset is a team outside the top 5 beating a top-5 team, using the division table built from results tracked here before that match (3 points per win, ties share a rank). Both teams must have played at least 3 matches; forfeits and 13:0 results without FACEIT match stats never count.") + "</p></div>";
   }
   var CS_SORTS = [["esbr", "Rating"], ["kd", "K/D"], ["adr", "ADR"], ["hs", "HS%"], ["kills", "Kills"], ["rounds", "Rounds"], ["matches", "Matches"]];
+  var CS_SORTS_MORE = [["esbr", "Rating"], ["xcw", "Clutches won"], ["xek", "Entry kills"], ["xep", "Entry win %"], ["xudr", "Utility dmg/R"], ["xefr", "Flashed/R"], ["xk3", "3K+ rounds"]];
+  var CS_SORTS_ALL = CS_SORTS.concat(CS_SORTS_MORE.slice(1));
+  function psNote() { return "Clutches: rounds where the player was the last one alive on their team against one or two opponents (1v1 and 1v2; bigger clutches are not counted), won / attempted. " +
+    "Entry: the player's first duel of a round, kills and win %. Utility dmg/R: grenade damage per round. Flashed/R: enemies flashed per round. 3K+: rounds with three or more kills. " +
+    "Rates need at least " + MINR() + " rounds (entry win %: " + PS_MINA.entry + " entry duels, clutch %: " + PS_MINA.clutch + " attempts); smaller samples show a dash."; }
+  function dash(t) { return '<span class="dim"' + (t ? ' title="' + esc(t) + '"' : "") + ">&ndash;</span>"; }
   function csBoard(parts) {
     var divs = csDivs(), ids = divs.map(divId);
     if (!ids.length) return '<div class="empty">Player stats coming soon.</div>';
-    var defs = { div: ids[0], sort: "esbr", min: 20 }, o = boardOpts(parts, CS_SORTS, defs, ids), base = "cs2/players";
-    var cur = divs[ids.indexOf(o.div)], dn = cur.region + " " + cur.division;
+    var defs = { div: ids[0], sort: "esbr", min: 20 }, o = boardOpts(parts, CS_SORTS_ALL, defs, ids), base = "cs2/players";
+    o.coreSorts = CS_SORTS; o.moreSorts = CS_SORTS_MORE;
+    if (o.more && CS_SORTS_MORE.every(function (x) { return x[0] !== o.sort; })) o.sort = defs.sort;
+    if (!o.more && CS_SORTS.every(function (x) { return x[0] !== o.sort; })) o.sort = defs.sort;
+    var cur = divs[ids.indexOf(o.div)], dn = cur.region + " " + cur.division, moreFail = false;
     var regs = ["NA", "EU"].filter(function (rg) { return divs.some(function (d) { return d.region === rg; }); });
     var inReg = function (rg) { return divs.filter(function (d) { return d.region === rg; }); };
     var dsegs = seg("Region", regs.map(function (rg) {
@@ -864,18 +909,40 @@
     }));
     setCrumbs([["CS2", "cs2"], ["Top Players", "cs2/players"], [dn]]);
     loadTeams(cur.region);
+    if (o.more) { loadPS(cur.region); if (PS_ST[cur.region] === "fail") { moreFail = true; o.more = false; o.moreSorts = null; if (CS_SORTS.every(function (x) { return x[0] !== o.sort; })) o.sort = defs.sort; } }
     if (TX_STATE === "loading") return '<div class="segs">' + dsegs + '</div><div class="empty loading">Loading players&hellip;</div>';
+    if (o.more && PS_ST[cur.region] === "loading") return '<div class="segs">' + dsegs + '</div><div class="empty loading">Loading more stats&hellip;</div>';
     var seen = {}, all = allCsPlayers().filter(function (p) {
       var k = fold(p.nick); if (seen[k] || p.region !== cur.region || p.division !== cur.division) return false; seen[k] = 1; return true;
     });
     all.forEach(function (p) { p.esbr = playerEsbr(p); });
+    if (o.more) all.forEach(function (p) {   // extra stats (-1 = not enough sample / not archived: sorted last, shown as a dash)
+      var x = psOf(p); p.xps = x;
+      p.xcw = x ? x.cw : -1; p.xek = x ? x.ek : -1; p.xep = x ? x.ep : -1; p.xudr = x ? x.udr : -1; p.xefr = x ? x.efr : -1; p.xk3 = x ? x.k3 : -1;
+    });
     if (o.sort === "esbr" && CFG.rank && !rankX()) return '<div class="segs">' + dsegs + '</div><div class="empty loading">Loading ratings&hellip;</div>';
-    var list = boardSort(all.filter(function (p) { return num(p.rounds) >= o.min && num(p.rounds) > 0; }), o.sort === "esbr" && !CFG.rank ? "kd" : o.sort, ["kd", "adr", "rounds"]);
+    var list = boardSort(all.filter(function (p) { return num(p.rounds) >= o.min && num(p.rounds) > 0; }), o.sort === "esbr" && !CFG.rank ? "kd" : o.sort, o.more ? ["esbr", "xcw", "rounds"] : ["kd", "adr", "rounds"]);
     var tName = {}; (cur.teams || []).forEach(function (t) { if (t.id) tName[t.id] = t.name; });
     var th = function (k, l, c, t) { return boardTh(base, o, defs, k, l, c, t); };
-    var note = '<div class="note">' + list.length + " of " + all.length + " " + esc(dn) + " players with season stats" + (o.min ? " (at least " + o.min + " rounds)" : "") + ", sorted by " + esc(CS_SORTS.filter(function (x) { return x[0] === o.sort; })[0][1]) +
-      ". Early-season samples are small. Colored K/D and ADR compare with " + esc(dn) + " players with " + MINR() + "+ rounds. Stats as published on FACEIT." + (TX_STATE === "fail" ? " Only the top players could be loaded right now." : "") + "</div>";
+    var note = '<div class="note">' + list.length + " of " + all.length + " " + esc(dn) + " players with season stats" + (o.min ? " (at least " + o.min + " rounds)" : "") + ", sorted by " + esc(CS_SORTS_ALL.filter(function (x) { return x[0] === o.sort; })[0][1]) +
+      (o.more ? ". " + esc(psNote()) + (list.some(function (p) { return !p.xps; }) ? " A dash in every column means the player's matches are not all covered yet." : "")
+        : ". Early-season samples are small. Colored K/D and ADR compare with " + esc(dn) + " players with " + MINR() + "+ rounds. Stats as published on FACEIT.") +
+      (moreFail ? " More stats could not be loaded right now." : "") + (TX_STATE === "fail" ? " Only the top players could be loaded right now." : "") + "</div>";
     if (!list.length) return '<div class="segs">' + dsegs + '</div><div class="empty">No ' + esc(dn) + " player has " + o.min + " rounds yet.</div>" + note;
+    if (o.more) return boardFrame(base, o, defs, CS_SORTS_MORE, list.length, function (from, n) {
+      var hs = function (k, c) { return "n" + (o.sort === k ? "" : " " + c); };   // the sorted column always shows, also on a phone
+      var f1 = function (v, d) { return v < 0 ? dash("not enough games yet") : v.toFixed(d); };
+      return '<div class="rankbox"><table class="tbl board cs-board cs-more"><thead><tr><th class="first c">#</th><th>Player</th><th class="hide-sm">Team</th>' +
+        th("esbr", "Rating", "n", "ESB Rating 1.0 (division average = 1.00)") + th("xcw", "Clutch", hs("xcw", ""), "clutches (1v1/1v2) won / attempted") + th("xek", "Entry K", hs("xek", "hide-sm"), "entry kills: first duels of a round won") +
+        th("xep", "Entry %", hs("xep", ""), "entry win %: share of first duels won") + th("xudr", "Util/R", hs("xudr", ""), "utility (grenade) damage per round") + th("xefr", "Flash/R", hs("xefr", "hide-sm"), "enemies flashed per round") + th("xk3", "3K+", hs("xk3", "hide-sm"), "rounds with three or more kills") +
+        "</tr></thead><tbody>" + list.slice(from, from + n).map(function (p, i) {
+          var r = from + i + 1, tn = p.team || tName[p.team_id], x = p.xps;
+          return '<tr class="' + medal(r) + '" data-k="' + esc("csp:" + p.nick) + '">' + rk(r) + '<td class="team">' + ilink(playerHash(p.nick), p.nick) + '</td><td class="hide-sm">' + (tn ? (p.team_id ? ilink("team/cs2/" + encodeURIComponent(p.team_id), tn) : esc(tn)) : '<span class="dim nt">No team</span>') +
+            '</td><td class="n">' + rtChip(p) + '</td><td class="' + hs("xcw", "") + '">' + (x ? x.cw + '<span class="dim"> / ' + x.ca + "</span>" : dash()) + '</td><td class="' + hs("xek", "hide-sm") + '">' + (x ? x.ek : dash()) +
+            '</td><td class="' + hs("xep", "") + '">' + (x ? (x.ep < 0 ? dash("fewer than " + PS_MINA.entry + " entry duels") : Math.round(x.ep) + "%") : dash()) + '</td><td class="' + hs("xudr", "") + '">' + (x ? f1(x.udr, 1) : dash()) +
+            '</td><td class="' + hs("xefr", "hide-sm") + '">' + (x ? f1(x.efr, 2) : dash()) + '</td><td class="' + hs("xk3", "hide-sm") + '">' + (x ? x.k3 : dash()) + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+    }, dsegs) + note;
     return boardFrame(base, o, defs, CS_SORTS, list.length, function (from, n) {
       return '<div class="rankbox"><table class="tbl board cs-board"><thead><tr><th class="first c">#</th><th>Player</th><th class="hide-sm">Team</th>' +
         th("matches", "Matches", "n hide-sm", "matches played") + th("rounds", "Rnds", "n hide-sm", "rounds played") + th("esbr", "Rating", "n", "ESB Rating 1.0 (division average = 1.00)") + th("kills", "K", "n hide-sm", "kills") + th("kd", "K/D", "n", "kills per death") + th("adr", "ADR", "n", "average damage per round") + th("hs", "HS%", "n hide-sm", "headshot kill percentage") +
@@ -887,17 +954,39 @@
     }, dsegs) + note;
   }
   var VAL_SORTS = [["rating", "Rating"], ["acs", "ACS"], ["kd", "K/D"], ["adr", "ADR"], ["hs", "HS%"], ["rnd", "Rounds"], ["maps", "Maps"]];
+  var VAL_SORTS_MORE = [["rating", "Rating"], ["clw", "Clutches won"], ["clp", "Clutch %"], ["fk", "First kills"], ["fd", "First deaths"]];
+  var VAL_SORTS_ALL = VAL_SORTS.concat(VAL_SORTS_MORE.slice(1));
+  var VAL_CL_MIN = 5;   // clutch % needs at least 5 attempts
+  function valNote() { return "Clutches: rounds where the player was the last one alive on their team against at least one opponent, won / attempted (clutch % needs " + VAL_CL_MIN + " attempts). First kills / first deaths: the first kill or death of a round."; }
+  function valDerive(p) { if (p.clp === undefined) p.clp = num(p.cla) >= VAL_CL_MIN ? num(p.clw) / num(p.cla) * 100 : -1; return p; }
+  function valCl(p) { return num(p.cla) > 0 ? num(p.clw) + '<span class="dim"> / ' + num(p.cla) + "</span>" : dash("not published for these events"); }
   function valBoard(parts) {
-    var defs = { sort: "rating", min: 100 }, o = boardOpts(parts, VAL_SORTS, defs, null), base = "valorant/players";
+    var defs = { sort: "rating", min: 100 }, o = boardOpts(parts, VAL_SORTS_ALL, defs, null), base = "valorant/players";
+    o.coreSorts = VAL_SORTS; o.moreSorts = VAL_SORTS_MORE;
+    if (o.more && VAL_SORTS_MORE.every(function (x) { return x[0] !== o.sort; })) o.sort = defs.sort;
+    if (!o.more && VAL_SORTS.every(function (x) { return x[0] !== o.sort; })) o.sort = defs.sort;
     var tm = (D.valorant || {}).top_players_meta || {};
     loadVal();
     var x = valX();
     if (!x) return VX_STATE === "fail" ? '<div class="empty">Player stats could not be loaded right now.</div>' : '<div class="empty loading">Loading players&hellip;</div>';
-    var list = boardSort(x.agg.filter(function (p) { return num(p.rnd) >= o.min && num(p.rnd) > 0; }), o.sort, ["rating", "acs", "rnd"]);
+    x.agg.forEach(valDerive);
+    var list = boardSort(x.agg.filter(function (p) { return num(p.rnd) >= o.min && num(p.rnd) > 0; }), o.sort, o.more ? ["rating", "clw", "rnd"] : ["rating", "acs", "rnd"]);
     var th = function (k, l, c, t) { return boardTh(base, o, defs, k, l, c, t); };
     var note = '<div class="note">' + list.length + " of " + x.agg.length + " players" + (o.min ? " with at least " + o.min + " rounds" : "") + " across the " + num(tm.events || valEvents().length) + " events Esports Scoreboard tracks (latest completed event per Challengers / Game Changers circuit), sorted by " +
-      esc(VAL_SORTS.filter(function (s) { return s[0] === o.sort; })[0][1]) + "; per-event numbers are round-weighted. Colored ratings compare with players with 100+ rounds. Stats as published on vlr.gg.</div>";
+      esc(VAL_SORTS_ALL.filter(function (s) { return s[0] === o.sort; })[0][1]) + "; per-event numbers are round-weighted. " + (o.more ? esc(valNote()) : "Colored ratings compare with players with 100+ rounds. Stats as published on vlr.gg.") + "</div>";
     if (!list.length) return '<div class="empty">No player has ' + o.min + " rounds yet.</div>" + note;
+    if (o.more) return staleNote(tm) + boardFrame(base, o, defs, VAL_SORTS_MORE, list.length, function (from, n) {
+      var hs = function (k, c) { return "n" + (o.sort === k ? "" : " " + c); };
+      return '<div class="rankbox"><table class="tbl val-pl board val-more"><thead><tr><th class="first c">#</th><th>Player</th><th class="hide-sm">Team</th>' +
+        th("rating", "R", "n", "rating") + th("clw", "Clutch", hs("clw", ""), "clutches won / attempted") + th("clp", "CL%", hs("clp", ""), "share of clutches won") +
+        th("fk", "FK", hs("fk", ""), "first kills of a round") + th("fd", "FD", hs("fd", "hide-sm"), "first deaths of a round") + "</tr></thead><tbody>" +
+        list.slice(from, from + n).map(function (p, i) {
+          var r = from + i + 1, tn = x.teams[p.team] && x.teams[p.team].name, na = !num(p.rating) && !num(p.kast) && !num(p.adr);
+          return '<tr class="' + medal(r) + '">' + rk(r) + '<td class="team">' + ilink(valPHash(p.name), p.name) + (p.cc ? '<span class="cc">' + esc(p.cc) + "</span>" : "") + '</td><td class="hide-sm">' + (tn ? ilink(valHash(tn), tn) : p.tag ? '<span class="dim" title="team tag at the event">' + esc(p.tag) + "</span>" : '<span class="dim">&ndash;</span>') +
+            '</td><td class="n">' + (na ? dash() : valPc(p)) + '</td><td class="' + hs("clw", "") + '">' + valCl(p) + '</td><td class="' + hs("clp", "") + '">' + (p.clp < 0 ? dash(num(p.cla) ? "fewer than " + VAL_CL_MIN + " clutch attempts" : "not published for these events") : Math.round(p.clp) + "%") +
+            '</td><td class="' + hs("fk", "") + '">' + (p.cla == null && p.fk == null ? dash() : num(p.fk)) + '</td><td class="' + hs("fd", "hide-sm") + '">' + (p.cla == null && p.fd == null ? dash() : num(p.fd)) + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+    }) + note;
     return staleNote(tm) + boardFrame(base, o, defs, VAL_SORTS, list.length, function (from, n) {
       return '<div class="rankbox"><table class="tbl val-pl board"><thead><tr><th class="first c">#</th><th>Player</th><th class="hide-sm">Team</th><th class="hide-sm agc">Agents</th>' +
         th("rnd", "Rnd", "n hide-sm", "rounds played") + th("rating", "R", "n", "vlr.gg rating") + th("acs", "ACS", "n", "average combat score") + th("kd", "K/D", "n", "kills per death") +
@@ -2147,6 +2236,22 @@
       '<div class="note">' + ext(teamFaceitUrl(t), "Team page on FACEIT") + " &middot; " + ext(d.link, "Standings on FACEIT") + "</div>";
   }
 
+  /* extra season stats block of a CS2 player page */
+  function psBlock(p) {
+    if (!p || !p.region) return "";
+    loadPS(p.region);
+    var h = '<h2 class="subhead">More Stats</h2>';
+    if (PS_ST[p.region] === "loading") return h + '<div class="empty loading">Loading more stats&hellip;</div>';
+    var x = psOf(p);
+    if (!x) return h + '<div class="empty">' + (PS_ST[p.region] === "fail" ? "More stats could not be loaded right now." : "Not available yet: not all of this player&rsquo;s matches are covered, or no match with full stats has been played.") + "</div>";
+    var pct = function (v, why) { return v < 0 ? dash(why) : Math.round(v) + "%"; }, per100 = function (v) { return x.rnd ? (v / x.rnd * 100).toFixed(1) : "&ndash;"; };
+    return h + '<div class="rankbox"><table class="tbl pstats"><thead><tr><th class="first n" title="clutches (1v1 and 1v2) won / attempted">Clutches won</th><th class="n" title="clutch attempts (1v1 and 1v2)">Attempts</th><th class="n" title="share of clutches won">Clutch %</th>' +
+      '<th class="n" title="first duels of a round won">Entry kills</th><th class="n" title="first duels of a round taken">Entry duels</th><th class="n" title="share of first duels won">Entry win %</th>' +
+      '<th class="n hide-sm" title="grenade damage per round">Util dmg/R</th><th class="n hide-sm" title="enemies flashed in total">Flashed</th><th class="n hide-sm" title="rounds with three or more kills">3K+ rounds</th><th class="n hide-sm" title="kills with a sniper rifle">Sniper kills</th></tr></thead><tbody><tr>' +
+      '<td class="n">' + x.cw + '</td><td class="n">' + x.ca + '</td><td class="n">' + pct(x.cp, "fewer than " + PS_MINA.clutch + " clutch attempts") + '</td><td class="n">' + x.ek + '</td><td class="n">' + x.ec + '</td><td class="n">' + pct(x.ep, "fewer than " + PS_MINA.entry + " entry duels") +
+      '</td><td class="n hide-sm">' + (x.udr < 0 ? dash("fewer than " + MINR() + " rounds") : x.udr.toFixed(1)) + '</td><td class="n hide-sm">' + x.ef + '</td><td class="n hide-sm">' + x.k3 + '</td><td class="n hide-sm">' + x.sn + "</td></tr></tbody></table></div>" +
+      '<div class="note">' + esc(psNote()) + " Based on " + x.mp + " matches (" + x.rnd + " rounds); 3K+ per 100 rounds: " + per100(x.k3) + ".</div>";
+  }
   function vPlayerCS(nick) {
     var p = findCsPlayer(nick), spot = findRosterSpot(nick);
     if (!p) loadTeams();                                   // Main/Intermediate stats + rosters are in teams.js
@@ -2173,7 +2278,7 @@
     var link = (p && p.url) || "https://www.faceit.com/en/players/" + encodeURIComponent(name);
     var tl = p ? tiles([["K/D", num(p.kd).toFixed(2), "hi"], ["ADR", num(p.adr).toFixed(1)], ["HS%", Math.round(num(p.hs)) + "%"], p.drank ? ["Div. rank", "#" + num(p.drank)] : ["Rounds", num(p.rounds)]]) : "";
     setCrumbs([["CS2", "cs2"], spot ? [spot.d.region + " " + spot.d.division, "cs2/" + divId(spot.d)] : ["Top Players", "cs2/players"], spot ? [spot.t.name, teamHash(spot.t) || null] : null, [name]]);
-    return std(esc(name), "CS2 &middot; ESEA League player", tl + info) + '<h2 class="subhead">Season Stats</h2>' + st + playerMatchesHtml(name) + relatedPlayerCS(name, spot, p) +
+    return std(esc(name), "CS2 &middot; ESEA League player", tl + info) + '<h2 class="subhead">Season Stats</h2>' + st + (p && num(p.rounds) > 0 ? psBlock(p) : "") + playerMatchesHtml(name) + relatedPlayerCS(name, spot, p) +
       '<div class="note">' + ext(link, "Profile on FACEIT") + ' &middot; <a href="#cs2/players">Top fraggers</a></div>';
   }
 
@@ -2238,6 +2343,13 @@
     var st = p ? '<div class="rankbox"><table class="tbl pstats"><thead><tr><th class="first n">Maps</th>' + VAL_TH + '<th class="n hide-sm">K</th><th class="n hide-sm">D</th></tr></thead><tbody><tr><td class="n">' + num(p.maps) + "</td>" + valStatCells(p) +
       '<td class="n hide-sm">' + num(p.k) + '</td><td class="n hide-sm">' + num(p.d) + "</td></tr></tbody></table></div>" +
       (num(p.rnd) < 100 ? '<div class="note few-rounds">Few rounds so far (' + num(p.rnd) + "): too small a sample to rank (min. 100 rounds).</div>" : "") : '<div class="empty">No stats yet: ' + esc(nm) + " has not played in the events Esports Scoreboard tracks.</div>";
+    var more = "";
+    if (p && (num(p.cla) > 0 || num(p.fk) > 0 || num(p.fd) > 0)) {
+      valDerive(p);
+      more = '<h2 class="subhead">Clutches and First Duels</h2><div class="rankbox"><table class="tbl pstats"><thead><tr><th class="first n" title="clutches won / attempted">Clutches</th><th class="n" title="share of clutches won">Clutch %</th><th class="n" title="first kills of a round">First kills</th><th class="n" title="first deaths of a round">First deaths</th><th class="n" title="first kills minus first deaths">FK &minus; FD</th></tr></thead><tbody><tr>' +
+        '<td class="n">' + valCl(p) + '</td><td class="n">' + (p.clp < 0 ? dash(num(p.cla) ? "fewer than " + VAL_CL_MIN + " clutch attempts" : "") : Math.round(p.clp) + "%") + '</td><td class="n">' + num(p.fk) + '</td><td class="n">' + num(p.fd) + '</td><td class="n">' + (num(p.fk) - num(p.fd) > 0 ? "+" : "") + (num(p.fk) - num(p.fd)) +
+        '</td></tr></tbody></table></div><div class="note">' + esc(valNote()) + "</div>";
+    }
     var lines = vx.lines.filter(function (l) { return pid ? l.pid === pid : String(l.name).toLowerCase() === n; });
     var ev = lines.length ? '<div class="rankbox"><table class="tbl"><thead><tr><th class="first">Event</th><th class="hide-sm">Agents</th>' + VAL_TH + "</tr></thead><tbody>" + lines.map(function (l) {
       var e = valEvById(l.ev);
@@ -2246,7 +2358,7 @@
     var link = pid ? "https://www.vlr.gg/player/" + encodeURIComponent(pid) : "https://www.vlr.gg/search/?q=" + encodeURIComponent(nm);
     var tl = p ? tiles([["Rating", num(p.rating).toFixed(2), "hi"], ["ACS", Math.round(num(p.acs))], ["K/D", p.kd == null ? "&ndash;" : num(p.kd).toFixed(2)], ["KAST", Math.round(num(p.kast)) + "%"]]) : "";
     setCrumbs([["Valorant", "valorant"], ["Top Players", "valorant/players"], [nm]]);
-    return std(esc(nm), "Valorant &middot; player", tl + info) + '<h2 class="subhead">Stats (tracked events)</h2>' + st + (ev ? '<h2 class="subhead">By Event</h2>' + ev : "") +
+    return std(esc(nm), "Valorant &middot; player", tl + info) + '<h2 class="subhead">Stats (tracked events)</h2>' + st + more + (ev ? '<h2 class="subhead">By Event</h2>' + ev : "") +
       '<div class="note">Round-weighted across the tracked Challengers / Game Changers events. Stats as published on vlr.gg &middot; ' + ext(link, "Profile on vlr.gg") + ' &middot; <a href="#valorant/players">Top players</a></div>';
   }
 
