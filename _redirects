@@ -6,3 +6,11 @@ https://www.esportsscoreboard.com/* https://esportsscoreboard.com/:splat 301
 /wow-forever/* / 301
 /guild / 301
 /guild/* / 301
+
+# Home-page typos from v5.22: NA ranking / Advanced Top 20 / Valorant events listing
+/cs2/ranking/na /cs2/ranking/ 301
+/cs2/ranking/na/ /cs2/ranking/ 301
+/cs2/top20/na-advanced /cs2/top20/ 301
+/cs2/top20/na-advanced/ /cs2/top20/ 301
+/valorant/events /valorant/ 301
+/valorant/events/ /valorant/ 301

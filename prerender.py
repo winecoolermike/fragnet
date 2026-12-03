@@ -204,6 +204,28 @@ def path(u, text, cls=""):
     return f'<a href="{e(u)}"' + (f' class="{cls}"' if cls else "") + f">{e(text)}</a>"
 
 
+def top20_path(div_key):
+    """Static Top 20 path; NA Advanced is the default at cs2/top20/ (same rule as pages.py)."""
+    if div_key == "NA Advanced":
+        return "cs2/top20/"
+    slug = re.sub(r"[^a-z0-9]+", "-", str(div_key or "").replace(" ", "-").lower()).strip("-")
+    return f"cs2/top20/{slug}/" if slug else "cs2/top20/"
+
+
+def val_event_path(v, d):
+    """Tracked Valorant event page if one was built; otherwise the events listing at valorant/."""
+    listing = "valorant/"
+    mid = re.search(r"/event/(\d+)/", str((v or {}).get("url") or ""), re.I)
+    if not mid:
+        return listing
+    ev_id = mid.group(1)
+    for ev in ((d.get("valorant") or {}).get("events") or []):
+        km = re.search(r"/event/(\d+)/([a-z0-9-]+)", str(ev.get("url") or ""), re.I)
+        if km and km.group(1) == ev_id:
+            return f"valorant/event-{ev_id}-{km.group(2).lower()[:60]}/"
+    return listing
+
+
 def short_ev(t):
     t = str(t or "")
     t = re.sub(r"^Challengers 20\d\d: ", "VCL ", t)
@@ -431,7 +453,7 @@ def rank_box(d, data_path):
             f'<small>{e(hb_div(t.get("division")))}</small></td>'
             f'<td class="hb-pt">{int(round(float(t.get("pts") or 0)))}</td></tr>'
             for t in teams
-        ) + f'</tbody></table><div class="hb-more">{path("cs2/ranking/na/", "Full NA ranking »")}</div>'
+        ) + f'</tbody></table><div class="hb-more">{path("cs2/ranking/", "Full NA ranking »")}</div>'
         labels, panes = ["ESB Top 10"], [esb]
     else:
         labels, panes = [], []
@@ -461,9 +483,9 @@ def rank_box(d, data_path):
 def players_box(d, data_path):
     rk = (load_sidecar(data_path, "rank.json") or {}) if data_path else {}
     labels, panes = [], []
-    for key, lab, slug in (("NA Advanced", "Adv", "na-advanced"),
-                           ("NA Main", "Main", "na-main"),
-                           ("NA Intermediate", "Int", "na-intermediate")):
+    for key, lab in (("NA Advanced", "Adv"),
+                     ("NA Main", "Main"),
+                     ("NA Intermediate", "Int")):
         lst = ((rk.get("top20") or {}).get(key) or [])[:5]
         if not lst:
             continue
@@ -477,7 +499,7 @@ def players_box(d, data_path):
         )
         labels.append(lab)
         panes.append(f'<table class="hb-tbl"><tbody>{rows}</tbody></table>'
-                     f'<div class="hb-more">{path("cs2/top20/" + slug + "/", "Top 20 »")}</div>')
+                     f'<div class="hb-more">{path(top20_path(key), "Top 20 »")}</div>')
     vp = ((d.get("valorant") or {}).get("top_players") or [])[:5]
     if vp:
         rows = "".join(
@@ -528,14 +550,17 @@ def events_box(d, now):
     for v in evs:
         chip = "Ongoing" if v.get("status") == "ongoing" else "Upcoming"
         cls = "live" if v.get("status") == "ongoing" else "soon"
+        href = val_event_path(v, d)
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_./%-]*$", href):
+            href = "valorant/"
         html += (
-            f'<a class="hb-ev" href="valorant/events/"><div class="hb-ev-t"><b>{e(short_ev(v.get("title")))}</b>'
+            f'<a class="hb-ev" href="{e(href)}"><div class="hb-ev-t"><b>{e(short_ev(v.get("title")))}</b>'
             f'<span class="hb-chip hb-{cls}">{chip}</span></div>'
             f'<div class="hb-ev-s">{e(v.get("circuit") or "")} · {e(v.get("dates") or "")}</div></a>'
         )
     if not html:
         return ""
-    return hb_box("hb-events", "Season &amp; Events", path("valorant/events/", "all events »"), html)
+    return hb_box("hb-events", "Season &amp; Events", path("valorant/", "all events »"), html)
 
 
 def path_card(game, name, sub, teaser, href, btns):
@@ -571,7 +596,7 @@ def render(d, data_path=""):
                          [("Standings", "cs2/"), ("Results", "cs2/results/"),
                           ("Top Players", "cs2/players/"), ("Matches Today", "cs2/today/")])
              + path_card("valorant", "Valorant", "Challengers / Game Changers", val_t, "valorant/",
-                         [("Events", "valorant/events/"), ("Results", "valorant/results/"),
+                         [("Events", "valorant/"), ("Results", "valorant/results/"),
                           ("Top Players", "valorant/players/")])
              + "</div>")
     picks = na_picks_box(d, data_path) if data_path else ""
