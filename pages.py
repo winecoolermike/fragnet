@@ -960,6 +960,18 @@ def build(dist, site, og_cache, do_og=True):
         hd["cs"] = {"season": cs.get("season"), "live": cs.get("live") or [],
                     "divisions": [dict({k: v for k, v in dv.items() if k != "teams"}, teams=[{k: v for k, v in t.items() if k != "roster"} for t in (dv.get("teams") or [])[:5]]) for dv in sorted(cs.get("divisions") or [], key=lambda dv: 0 if dv.get("region") == "NA" else 1)],
                     "upcoming": _home_upcoming(cs, near), "matches": _home_matches(cs, near)}
+        # v5.24: include FACEIT team avatars for teams actually shown on the first home paint (home.json is the first boot payload)
+        ids = set()
+        for m in (hd["cs"].get("live") or []) + (hd["cs"].get("upcoming") or []) + (hd["cs"].get("matches") or []):
+            for side in ("t1", "t2"):
+                if m.get(side) and m[side].get("id"):
+                    ids.add(m[side]["id"])
+        for dv in hd["cs"].get("divisions") or []:
+            for t in dv.get("teams") or []:
+                if t.get("id"):
+                    ids.add(t["id"])
+        logos = cs.get("logos") or {}
+        hd["cs"]["logos"] = {k: logos[k] for k in sorted(ids) if logos.get(k)}
         va = d.get("valorant") or {}
         hd["valorant"] = {k: v for k, v in va.items() if k not in ("events", "results", "top_players")}
         hd["valorant"].update(events=[{k: v for k, v in ev.items() if not isinstance(v, (list, dict))} for ev in va.get("events") or []], top_players=(va.get("top_players") or [])[:5], results=sorted(va.get("results") or [], key=lambda m: str(m.get("ts") or ""), reverse=True)[:10])
