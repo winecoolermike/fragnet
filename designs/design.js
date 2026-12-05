@@ -20,7 +20,7 @@
               ["roundup", "Weekly roundups"], ["forums", "Forums"], ["about", "About"]];
   var bar, sheet;
   function build() {
-    if (D !== "a" && D !== "a2" && D !== "c") return;
+    if (D !== "a" && D !== "a2" && D !== "c" && D !== "sb") return;
     bar = document.createElement("nav");
     bar.id = "dz-tabbar"; bar.setAttribute("aria-label", "Main sections");
     bar.innerHTML = TABS.map(function (t) {
@@ -101,9 +101,17 @@
     list.forEach(function (t) { var x = t.nodeValue; SRC_RX.forEach(function (r) { x = x.replace(r[0], r[1]); }); if (x !== t.nodeValue) t.nodeValue = x; });
   }
   function decorate() {
-    if (D !== "a2") return;
+    if (D !== "a2" && D !== "sb") return;
     var v = document.getElementById("view"); if (!v) return;
     scrub(v);
+    if (D === "sb" && window.ESB_BADGE) {   // sb: logo / monogram badge before team links in tables and lists
+      Array.prototype.forEach.call(v.querySelectorAll('td.team a[href^="#team/"]:not([data-bd]), td.tm a[href^="#team/"]:not([data-bd]), .hb-nm2 a[href^="#team/"]:not([data-bd])'), function (a) {
+        a.setAttribute("data-bd", "1");
+        var m = /^#team\/cs2\/([0-9a-f-]{36})/.exec(a.getAttribute("href") || ""), w = document.createElement("span");
+        w.innerHTML = window.ESB_BADGE(a.textContent, m ? m[1] : "", "dz-tb");
+        a.insertBefore(w.firstChild, a.firstChild);
+      });
+    }
     Array.prototype.forEach.call(v.querySelectorAll(".pc-tm:not([data-bd])"), function (el) {
       el.setAttribute("data-bd", "1"); el.insertBefore(badge(nameOf(el)), el.firstChild);
     });
@@ -111,9 +119,13 @@
     var hm = document.querySelector('meta[name="fragnet-route"]'); if (!h && hm) h = hm.getAttribute("content") || "";
     if (/^team\//.test(h)) {
       var h1 = v.querySelector(".std-header h1");
-      if (h1 && !h1.querySelector(".dz-bd") && !v.querySelector(".team-logo")) h1.insertBefore(badge(h1.textContent, "dz-bd-lg"), h1.firstChild);
+      if (h1 && !h1.querySelector(".dz-bd,.tb") && !v.querySelector(".team-logo")) {
+        var tm = /^team\/cs2\/([0-9a-f-]{36})/.exec(h);
+        if (D === "sb" && window.ESB_BADGE) { var w2 = document.createElement("span"); w2.innerHTML = window.ESB_BADGE(h1.textContent, tm ? tm[1] : ""); h1.insertBefore(w2.firstChild, h1.firstChild); }
+        else h1.insertBefore(badge(h1.textContent, "dz-bd-lg"), h1.firstChild);
+      }
     }
-    if (t === "home" && !v.querySelector("#na-picks") && !v.querySelector("#dz-picks")) {
+    if (D === "a2" && t === "home" && !v.querySelector("#na-picks") && !v.querySelector("#dz-picks")) {
       var g = v.querySelector(".hb-main") || v.querySelector(".home-gcards");
       if (g && window.ESB_PREDS) {
         var box = document.createElement("div");
@@ -134,7 +146,7 @@
       if (note) { var nn = note.cloneNode(false); note.parentNode.replaceChild(nn, note); note = nn; note.className = "note dz-empty-row"; note.innerHTML = "<b>No NA matches today.</b>" + (last ? " Last NA matches: " + last + "." : "") + ' <a href="#cs2/results">All NA results &raquo;</a>'; }
     }
   }
-  if (D === "a2") {
+  if (D === "a2" || D === "sb") {
     var obs = new MutationObserver(function () { obs.disconnect(); try { decorate(); } finally { var v = document.getElementById("view"); if (v) obs.observe(v, { childList: true, subtree: true }); } });
     var start = function () { var v = document.getElementById("view"); decorate(); if (v) obs.observe(v, { childList: true, subtree: true }); };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
