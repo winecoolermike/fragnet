@@ -10,8 +10,33 @@ No ESB_DESIGN (and no designs/ACTIVE) = the build is byte-for-byte the current s
 import os, re, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NAMES = {"a": "Scoreline", "b": "Press Row", "c": "Matchday", "a2": "Scoreline 2"}
-LAYERS = {"a2": ["a", "a2", "home"]}   # a2 builds on a
+NAMES = {"a": "Scoreline", "b": "Press Row", "c": "Matchday", "a2": "Scoreline 2", "sb": "Scoreboard"}
+LAYERS = {"a2": ["a", "a2", "home"], "sb": ["a", "a2", "home", "sb"]}   # a2 builds on a; sb (dark, scoreboard-first) builds on a2
+CLEAN = ("a2", "sb")   # designs that drop data-source names from the page copy
+
+SB_LOGO = ('<img class="sb-wm" src="sb-wordmark.svg" alt="Esports Scoreboard" width="{w}" height="40">'
+           '<img class="sb-wm-s" src="sb-wordmark-stack.svg" alt="" aria-hidden="true" width="{ws}" height="40">')
+SB_NIGHT = ('<script>/* Scoreboard design: one dark theme */document.documentElement.setAttribute("data-theme","night")</script>')
+
+
+def svg_width(path):
+    with open(path, encoding="utf-8") as fh:
+        m = re.search(r'width="(\d+)"', fh.read())
+    return m.group(1) if m else "260"
+
+
+def apply_sb(dist, html):
+    """sb only: the SVG wordmark (designs/sb, letters outlined from OFL Inter), its favicon and the one dark theme."""
+    sb = os.path.join(HERE, "sb")
+    for f in ("wordmark.svg", "wordmark-stack.svg"):
+        shutil.copy2(os.path.join(sb, f), os.path.join(dist, "sb-" + f))
+    shutil.copy2(os.path.join(sb, "favicon.svg"), os.path.join(dist, "favicon.svg"))
+    logo = SB_LOGO.format(w=svg_width(os.path.join(sb, "wordmark.svg")), ws=svg_width(os.path.join(sb, "wordmark-stack.svg")))
+    html = re.sub(r'<span class="logo-main">.*?</span>\s*</span>\s*<span class="logo-sub">.*?</span>', logo, html, count=1, flags=re.S)
+    html = re.sub(r'(<script>/\* v4\.7:.*?</script>)', lambda m: m.group(1) + "\n" + SB_NIGHT, html, count=1, flags=re.S)
+    html = re.sub(r'<meta name="theme-color" content="[^"]*">', '<meta name="theme-color" content="#0A1222">', html)
+    html = html.replace('<meta name="color-scheme" content="light">', '<meta name="color-scheme" content="dark">', 1)
+    return html
 
 
 def active():
@@ -105,9 +130,11 @@ def apply(dist, design=None):
     html = re.sub(r'\s*<div class="foot-note foot-ql">Sources:.*?</div>', "", html, count=1, flags=re.S)
     html = re.sub(r'<div class="foot-note disclaimer-line">.*?</div>', FOOT_DISCLAIMER, html, count=1, flags=re.S)
     html = re.sub(r"&middot; data: FACEIT, vlr\.gg and the linked news sites &middot; every team and player page links to its source ", "", html, count=1)
+    if d == "sb":
+        html = apply_sb(dist, html)
     with open(ip, "w", encoding="utf-8") as fh:
         fh.write(html)
-    if d == "a2":
+    if d in CLEAN:
         import copy_clean
         copy_clean.clean_app(os.path.join(dist, "app.js"))
     return d

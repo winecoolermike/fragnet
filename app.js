@@ -2111,6 +2111,7 @@
 
   /* ================= VIEWS ================= */
   function vHome() {
+    if (document.documentElement.getAttribute("data-d") === "sb") return vHomeSB();
     var s = D.cs && D.cs.season, tr = todayRows();
     function cnt(n, w) { return n + " " + w + (n === 1 ? "" : (w === "match" ? "es" : "s")); }
     function card(game, teaser, btns) {
@@ -2132,6 +2133,199 @@
       '<div class="hb"><div class="hb-main">' + homePredBox() + hbResults() + hbNews() + cards + homeSpot() + myMatches("home") + '</div>' +
       '<div class="hb-rail">' + hbRanking() + hbPlayers() + hbEvents() + "</div></div>";
   }
+
+  /* ================= v5.24 SCOREBOARD HOME (design "sb"): score ticker, featured match, match cards with team logos + win % bars ================= */
+  var SB_HUES = ["#2B6CB0", "#7C4DBA", "#2F8F7A", "#B5652B", "#A23E62", "#5E7D2E", "#3B5BB5", "#9A7420", "#2D7F9A", "#8A4FA0"];
+  function sbHue(n) { var h = 0; String(n || "").split("").forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return SB_HUES[h % SB_HUES.length]; }
+  function sbInit(n) {
+    var w = String(n || "").replace(/[^A-Za-z0-9 ]+/g, " ").trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return "?";
+    return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase();
+  }
+  /* team avatars come in the league data (cs.logos = {team id: image url}, image CDN only); anything else = monogram badge */
+  var LOGO_OK = /^https:\/\/(?:assets|distribution)\.faceit-cdn\.net\/[A-Za-z0-9._\/%-]+\.(?:png|jpe?g|webp|gif)$/i;
+  function teamLogoUrl(id) { var u = id && D.cs && D.cs.logos && D.cs.logos[id]; return typeof u === "string" && LOGO_OK.test(u) ? u : ""; }
+  function teamBadge(name, id, cls) {
+    var u = teamLogoUrl(id);
+    return '<span class="tb' + (cls ? " " + cls : "") + '" style="--tb:' + sbHue(name) + '" aria-hidden="true"><i>' + esc(sbInit(name)) + "</i>" +
+      (u ? '<img src="' + esc(u) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>";
+  }
+  window.ESB_BADGE = teamBadge;   // design.js adds the same badges to team links in tables
+  function sbDivName(m) { return m.region + " " + (m.division === "Intermediate" ? "Inter" : m.division); }
+  function sbRankOf(id) {
+    var x = rankX(); if (!x || !id) return null;
+    if (!sbRankOf.idx || sbRankOf.src !== x) { sbRankOf.idx = {}; sbRankOf.src = x; (x.teams || []).forEach(function (t) { sbRankOf.idx[t.id] = t; }); }
+    return sbRankOf.idx[id] || null;
+  }
+  function sbCs(m, st) {
+    var p1 = null, pk = st === "done" ? null : predPick(m), x = rankX(), pre = x && x.pred && x.pred.pre;
+    if (pk) p1 = pk.p1;
+    else if (st === "done" && pre && pre[m.id] != null && isFinite(Number(pre[m.id]))) p1 = Number(pre[m.id]);
+    var t1 = m.t1 || { name: "TBD" }, t2 = m.t2 || { name: "TBD" };
+    return { g: "cs", st: st, t: m.t, a: { name: t1.name, id: t1.id }, b: { name: t2.name, id: t2.id }, s1: num(m.s1), s2: num(m.s2), w: num(m.winner),
+      region: m.region, tag: sbDivName(m), href: csMatchHash(m), sub: [csMapName(m), num(m.bo) === 3 ? "Bo3" : "Bo1"].filter(Boolean).join(" &middot; "),
+      p1: p1, bo: num(m.bo) || 1, m: m };
+  }
+  function sbVal(m, st) {
+    return { g: "val", st: st, t: m.ts, a: { name: m.team1 }, b: { name: m.team2 }, s1: num(m.score1), s2: num(m.score2), w: num(m.winner),
+      region: "VAL", tag: shortEv(m.event).replace(/:.*$/, "").slice(0, 22) || "Valorant", href: valMatchHash(m),
+      sub: esc(shortEv(m.event)) + (m.series ? " &middot; " + esc(m.series) : ""), p1: null, bo: 3, m: m };
+  }
+  function sbLists() {
+    var cs = D.cs || {}, live = {}, L = { naLive: [], naUp: [], naDone: [], euLive: [], euUp: [], euDone: [], vLive: [], vUp: [], vDone: [] };
+    (cs.live || []).forEach(function (m) { live[m.id] = 1; (m.region === "NA" ? L.naLive : L.euLive).push(sbCs(m, "live")); });
+    csUpcoming().forEach(function (m) { if (!live[m.id] && m.t1 && m.t2) (m.region === "NA" ? L.naUp : L.euUp).push(sbCs(m, "up")); });
+    csFinished().forEach(function (m) { if (!live[m.id] && m.winner) (m.region === "NA" ? L.naDone : L.euDone).push(sbCs(m, "done")); });
+    var vdone = {};
+    valResults().slice().sort(function (a, b) { return String(b.ts || "").localeCompare(String(a.ts || "")); }).forEach(function (m) { vdone[m.url] = 1; L.vDone.push(sbVal(m, "done")); });
+    ((D.valorant && D.valorant.upcoming) || []).forEach(function (m) { if (!vdone[m.url] && m.team1 && m.team2) (m.live ? L.vLive : L.vUp).push(sbVal(m, m.live ? "live" : "up")); });
+    return L;
+  }
+  function sbWhen(x, long) {
+    if (x.st === "live") return '<span class="sb-live">LIVE</span>';
+    if (x.st === "up") { if (!x.t) return "Time TBD"; var p = ptParts(new Date(x.t)); return long ? predWhen(x.t) : hbDayLabel(x.t).replace(/^\w+, /, "") + " " + (p.h % 12 || 12) + ":" + pad(p.mi) + (p.h < 12 ? " AM" : " PM"); }
+    return "Final" + (x.t ? " &middot; " + hbDayLabel(x.t) : "");
+  }
+  function sbPcts(x) {   // [team a %, team b %, label] or null
+    if (x.p1 != null) { var pa = Math.round(100 * x.p1); return [pa, 100 - pa, x.st === "done" ? "Pre-match win %" : "Win chance"]; }
+    if (x.st === "done" && x.s1 + x.s2 > 0) { var sa = Math.round(100 * x.s1 / (x.s1 + x.s2)); return [sa, 100 - sa, x.bo === 1 && x.g === "cs" ? "Round share" : "Map share", 1]; }
+    return null;
+  }
+  function sbBar(x, big) {
+    var p = sbPcts(x); if (!p) return "";
+    var fa = p[0] >= p[1];
+    return '<div class="sb-wp' + (p[3] ? " share" : "") + (big ? " big" : "") + '" role="img" aria-label="' + esc(x.a.name) + " " + p[0] + "%, " + esc(x.b.name) + " " + p[1] + "% (" + p[2] + ')">' +
+      '<div class="sb-wpbar"><i class="' + (fa ? "on" : "") + '" style="width:' + p[0] + '%"></i><i class="' + (fa ? "" : "on") + '" style="width:' + p[1] + '%"></i></div>' +
+      '<div class="sb-wpl"><b>' + p[0] + '%</b><span>' + p[2] + "</span><b>" + p[1] + "%</b></div></div>";
+  }
+  function sbUpset(x) { return x.st === "done" && x.p1 != null && ((x.w === 1 && x.p1 < 0.4) || (x.w === 2 && x.p1 > 0.6)); }
+  function sbSide(x, k, big) {
+    var t = x[k], won = x.st === "done" && x.w === (k === "a" ? 1 : 2), sc = k === "a" ? x.s1 : x.s2, rk = x.g === "cs" ? sbRankOf(t.id) : null;
+    return '<div class="sb-tr' + (won ? " w" : x.st === "done" ? " l" : "") + '">' + teamBadge(t.name, t.id, big ? "tb-lg" : "") +
+      '<span class="sb-tn">' + esc(t.name) + (rk && rk.region === "NA" && rk.rank_region <= 25 ? ' <small title="ESB Team Ranking, NA">#' + num(rk.rank_region) + "</small>" : "") + "</span>" +
+      (x.st === "up" ? "" : '<b class="sb-sc">' + (x.st === "live" && !sc ? "&ndash;" : num(sc)) + "</b>") + "</div>";
+  }
+  function sbCard(x) {
+    var inner = '<div class="sb-mt"><span class="gt gt-' + x.g + '">' + (x.g === "cs" ? "CS2" : "VAL") + '</span><span class="sb-dv">' + esc(x.tag) + '</span><span class="sb-when">' + sbWhen(x) + "</span></div>" +
+      sbSide(x, "a") + sbSide(x, "b") + sbBar(x) +
+      '<div class="sb-mf"><span>' + x.sub + "</span>" + (sbUpset(x) ? '<span class="sb-chip upset">Upset</span>' : "") + "</div>";
+    var cls = "sb-card g-" + x.g + " st-" + x.st;
+    return x.href ? '<a class="' + cls + '" href="#' + esc(x.href) + '">' + inner + "</a>" : '<div class="' + cls + '">' + inner + "</div>";
+  }
+  function sbChip(x) {   // one ticker cell (ESPN style: two team lines)
+    function line(k) {
+      var t = x[k], won = x.st === "done" && x.w === (k === "a" ? 1 : 2), sc = k === "a" ? x.s1 : x.s2;
+      return '<span class="tk-l' + (won ? " w" : "") + '">' + teamBadge(t.name, t.id, "tb-xs") + '<span class="tk-n">' + esc(t.name) + "</span>" + (x.st === "up" ? "" : "<b>" + num(sc) + "</b>") + "</span>";
+    }
+    var head = '<span class="tk-h"><span class="tk-g g-' + x.g + '">' + esc(x.g === "cs" ? x.tag : "VAL") + "</span><span>" + (x.st === "done" ? (x.t ? hbDayLabel(x.t).replace(/^\w+, /, "") : "Final") : sbWhen(x)) + "</span></span>";
+    var cls = "tk-c g-" + x.g + " st-" + x.st;
+    return x.href ? '<a class="' + cls + '" href="#' + esc(x.href) + '">' + head + line("a") + line("b") + "</a>" : '<span class="' + cls + '">' + head + line("a") + line("b") + "</span>";
+  }
+  function sbTicker(L) {
+    var groups = [["NA &middot; CS2", L.naLive.concat(L.naUp.slice(0, 8), L.naDone.slice(0, 14))], ["Valorant", L.vLive.concat(L.vUp.slice(0, 4), L.vDone.slice(0, 8))], ["EU &middot; CS2", L.euLive.concat(L.euUp.slice(0, 4), L.euDone.slice(0, 8))]];
+    var live = L.naLive.length + L.euLive.length + L.vLive.length;
+    var html = groups.filter(function (g) { return g[1].length; }).map(function (g) { return '<span class="tk-grp">' + g[0] + "</span>" + g[1].map(sbChip).join(""); }).join("");
+    if (!html) return "";
+    return '<section class="sb-ticker" aria-label="Scores"><div class="tk-lab">' + (live ? '<span class="sb-live">LIVE</span>' : "Scores") + '</div><div class="tk-vp"><div class="tk-tr" tabindex="0">' + html + "</div></div>" +
+      '<button type="button" class="tk-nav prev" aria-label="Earlier in the scores strip">&lsaquo;</button><button type="button" class="tk-nav next" aria-label="More scores">&rsaquo;</button></section>';
+  }
+  function sbFeatured(L) {
+    var x = L.naLive[0], kind = "Live now";
+    if (!x) {
+      var pr = (predsX() && predsX().matches || []).slice().sort(function (p, q) { return String(p.t || "").localeCompare(String(q.t || "")); })[0];
+      if (pr) L.naUp.some(function (y) { if (y.m.id === pr.id) { x = y; return true; } return false; });
+      if (!x && L.naUp.length) x = L.naUp[0];
+      if (x) kind = "Up next";
+    }
+    if (!x) {   // no NA match live or scheduled: newest result between two ranked NA teams, else the newest NA result
+      var best = null;
+      L.naDone.slice(0, 40).some(function (y) {
+        var ra = sbRankOf(y.a.id), rb = sbRankOf(y.b.id);
+        if (ra && rb && ra.region === "NA" && Math.max(ra.rank_region, rb.rank_region) <= 15) { best = y; return true; }
+        return false;
+      });
+      x = best || L.naDone[0]; kind = best ? "Top-15 clash" : "Latest result";
+    }
+    if (!x) return "";
+    var pr2 = x.m && x.m.id ? predRec(x.m.id) : null;
+    var mid = x.st === "up" ? '<div class="sb-fvs"><span>vs</span><small>' + (x.t ? predWhen(x.t) : "Time TBD") + "</small></div>" :
+      '<div class="sb-fsc"><b class="' + (x.w === 1 ? "w" : "") + '">' + num(x.s1) + '</b><span>:</span><b class="' + (x.w === 2 ? "w" : "") + '">' + num(x.s2) + "</b></div>";
+    function side(k) {
+      var t = x[k], rk = x.g === "cs" ? sbRankOf(t.id) : null, won = x.st === "done" && x.w === (k === "a" ? 1 : 2);
+      var name = x.g === "cs" && t.id ? '<span class="sb-fn">' + esc(t.name) + "</span>" : '<span class="sb-fn">' + esc(t.name) + "</span>";
+      return '<div class="sb-fs sb-f' + k + (won ? " w" : "") + '">' + teamBadge(t.name, t.id, "tb-xl") + name +
+        '<span class="sb-fr">' + (rk ? "#" + num(rk.rank_region) + " " + esc(rk.region) + " &middot; " + num(rk.w) + "&ndash;" + num(rk.l) : "&nbsp;") + "</span></div>";
+    }
+    return '<section class="sb-feat g-' + x.g + ' st-' + x.st + '" aria-label="Featured match"><div class="sb-fh"><span class="sb-kicker">' + (x.st === "live" ? '<span class="sb-live">LIVE</span>' : esc(kind)) + '</span><span class="sb-fdv">' + esc(x.tag) + " &middot; " + (x.st === "done" ? sbWhen(x) : x.sub) + "</span></div>" +
+      '<div class="sb-fm">' + side("a") + mid + side("b") + "</div>" + sbBar(x, true) +
+      (pr2 && pr2.headline ? '<p class="sb-fhl">' + esc(pr2.headline) + "</p>" : "") +
+      '<div class="sb-fa">' + (x.href ? '<a class="sb-btn" href="#' + esc(x.href) + '">' + (x.st === "done" ? "Match stats" : "Match preview") + " &raquo;</a>" : "") +
+      (pr2 ? '<a class="sb-btn ghost" href="#predictions/' + encodeURIComponent(pr2.id) + '">Full prediction &raquo;</a>' : "") +
+      (sbUpset(x) ? '<span class="sb-chip upset">Upset</span>' : "") + (x.st === "done" ? '<span class="sb-fsub">' + x.sub + "</span>" : "") + "</div></section>";
+  }
+  function sbNext(L) {   // "This week": upcoming NA matches with win %, or a calm note when nothing is scheduled
+    var s = D.cs && D.cs.season, up = L.naLive.concat(L.naUp).slice(0, 5), html;
+    if (up.length) {
+      html = up.map(function (x) {
+        var pk = x.p1 != null ? Math.round(100 * x.p1) : null;
+        return '<a class="sb-nx" href="#' + esc(x.href || "cs2/today") + '"><span class="sb-nxt">' + sbWhen(x) + '</span><span class="sb-nxm">' + teamBadge(x.a.name, x.a.id, "tb-xs") + "<b>" + esc(x.a.name) + "</b>" +
+          (pk != null ? '<em>' + pk + "&ndash;" + (100 - pk) + "</em>" : "<em>vs</em>") + "<b>" + esc(x.b.name) + "</b>" + teamBadge(x.b.name, x.b.id, "tb-xs") + "</span></a>";
+      }).join("") + '<div class="sb-nxa"><a href="#predictions">All NA predictions &raquo;</a> <a href="#cs2/today">Matches today &raquo;</a></div>';
+    } else {
+      var last = L.naDone[0];
+      html = '<div class="sb-calm"><b>No NA matches scheduled this week.</b><p>Cards and predictions fill in on their own as soon as the next NA round is posted.' +
+        (last && last.t ? " The last NA matches were played <b>" + esc(hbDayLabel(last.t)) + "</b>." : "") + "</p></div>" +
+        '<div class="sb-nxa"><a href="#cs2/results">Latest NA results &raquo;</a> <a href="#cs2/na-main">NA standings &raquo;</a></div>';
+    }
+    if (s && s.end) {
+      var e = new Date(s.end).getTime(), b = new Date(s.start || 0).getTime(), now = Date.now(), left = Math.ceil((e - now) / 864e5);
+      var pct = b && e > b ? Math.max(0, Math.min(100, Math.round((now - b) / (e - b) * 100))) : 0;
+      html += '<div class="sb-season"><div><b>CS2 ' + esc(s.name) + "</b><span>" + (left > 0 ? left + " day" + (left === 1 ? "" : "s") + " left" : "finished") + '</span></div><div class="sb-sbar" aria-hidden="true"><i style="width:' + pct + '%"></i></div></div>';
+    }
+    return '<section class="sb-box sb-next" id="sb-next"><div class="sb-bh"><h2>This week in NA</h2></div>' + html + "</section>";
+  }
+  function sbMatches(L) {
+    function pane(live, up, done, more) {
+      var h = "";
+      if (live.length + up.length) h += '<div class="sb-sub">Live &amp; upcoming</div><div class="sb-grid">' + live.concat(up).slice(0, 6).map(sbCard).join("") + "</div>";
+      if (done.length) h += '<div class="sb-sub">Latest results</div><div class="sb-grid">' + done.slice(0, 9).map(sbCard).join("") + "</div>";
+      return (h || '<div class="empty">Nothing tracked yet.</div>') + '<div class="sb-more">' + more + "</div>";
+    }
+    var panes = [pane(L.naLive, L.naUp, L.naDone, '<a href="#cs2/results">All NA results &raquo;</a><a href="#cs2/today">Matches today &raquo;</a>'),
+                 pane(L.vLive, L.vUp, L.vDone, '<a href="#valorant/results">All Valorant results &raquo;</a><a href="#valorant/events">Events &raquo;</a>'),
+                 pane(L.euLive, L.euUp, L.euDone, '<a href="#cs2/results/eu">All EU results &raquo;</a>')];
+    return '<section class="hb-box sb-box sb-matches" id="sb-matches"><div class="sb-bh"><h2>Matches</h2><span class="hb-meta">newest first &middot; times PT</span></div>' +
+      '<div class="hb-tabs sb-tabs" role="tablist">' + [["NA CS2", "cs"], ["Valorant", "val"], ["EU CS2", "cs"]].map(function (l, i) {
+        return '<button type="button" role="tab" class="hb-tab t-' + l[1] + (i ? "" : " on") + '" data-i="' + i + '" aria-selected="' + (i ? "false" : "true") + '">' + l[0] + "</button>";
+      }).join("") + "</div>" + hbPanes(panes) + "</section>";
+  }
+  function vHomeSB() {
+    var L = sbLists(), s = D.cs && D.cs.season, tr = todayRows();
+    ensureRank(); if (CFG.preds && !predsX() && PR_STATE !== "fail") loadPreds();
+    function card(game, teaser, btns) {
+      var g = SECTIONS[game];
+      return '<section class="gcard g-' + game + '" aria-label="' + esc(g.name) + '"><a class="gc-head" href="#' + game + '"><span class="gc-name">' + esc(g.name) + '</span><span class="gc-sub">' + esc(g.sub) + ' &raquo;</span></a>' +
+        '<div class="gc-teaser">' + (teaser || '<span class="dim">No data yet.</span>') + '</div><div class="gc-btns">' + btns.map(function (b) { return '<a class="gbtn" href="#' + b[1] + '">' + esc(b[0]) + "</a>"; }).join("") + "</div></section>";
+    }
+    var d0 = csDivs().filter(function (d) { return d.region === "NA" && d.teams && d.teams.length; })[0];
+    var csT = [s ? esc(s.name) : "", d0 ? esc(d0.region + " " + d0.division) + " leader <b>" + esc(d0.teams[0].name) + "</b>" : ""].filter(Boolean).join(" &middot; ");
+    var tp = ((D.valorant || {}).top_players || [])[0], evs = valEvents();
+    var vT = [evs.length ? evs.length + " events tracked" : "", tp ? "top player <b>" + esc(tp.name) + "</b> (" + num(tp.rating).toFixed(2) + ")" : ""].filter(Boolean).join(" &middot; ");
+    var cards = '<div class="gcards hb-cards sb-games">' +
+      card("cs2", csT, [["Standings", csHome()], ["Results", "cs2/results"], ["Top Players", "cs2/players"], ["Ranking", "cs2/ranking"]]) +
+      card("valorant", vT, [["Events", "valorant/events"], ["Results", "valorant/results"], ["Top Players", "valorant/players"]]) + "</div>";
+    var intro = '<section class="sb-intro"><h2>About Esports Scoreboard</h2><p>Scores, standings, player ratings and match previews for amateur and semi-pro esports: ESEA League CS2 (North America first, then Europe), plus Valorant Challengers and Game Changers. Updated about every 30 minutes. All times Pacific.</p>' +
+      '<p class="sbi-upd">Updated ' + fmt(D.fetched_at, "short") + ' &middot; <a href="#about">About</a> &middot; <a href="#cs2/methodology">How ratings work</a></p></section>';
+    return '<h1 class="sr-only">Esports Scoreboard</h1>' + sbTicker(L) + discordBox("home") +
+      '<div class="sbh"><div class="sbh-hero">' + sbFeatured(L) + sbNext(L) + "</div>" +
+      '<div class="sbh-main"><div class="sbh-col">' + sbMatches(L) + hbNews() + '</div><div class="sbh-rail">' + hbRanking() + hbPlayers() + hbEvents() + "</div></div>" +
+      cards + intro + homeSpot() + myMatches("home") + "</div>";
+  }
+  document.addEventListener("click", function (ev) {   // score strip arrows (desktop)
+    var b = ev.target.closest && ev.target.closest(".tk-nav"); if (!b) return;
+    var tr = b.parentNode.querySelector(".tk-tr"); if (!tr) return;
+    tr.scrollBy({ left: (b.classList.contains("prev") ? -1 : 1) * Math.max(240, tr.clientWidth * 0.8), behavior: "smooth" });
+  });
 
   function pageNotFound(parts) {   // audit2 A4: one real "Page not found" view for any unknown path
     setCrumbs([["Page not found"]]);
@@ -2680,7 +2874,7 @@
   }
 
   /* add a tooltip to any text that is visibly cut off with an ellipsis */
-  var TRUNC = ".tbl td, .tbl td a, .newsbox .item a, .listbox .ttl, .listbox .src, .side-menu li a, .side-menu .st-why, .miss .why, .std-header h1, .sb-upd, .crumbs .subj, .sr-list .where";
+  var TRUNC = ".tbl td, .tbl td a, .newsbox .item a, .listbox .ttl, .listbox .src, .side-menu li a, .side-menu .st-why, .miss .why, .std-header h1, .sbi-upd, .crumbs .subj, .sr-list .where";
   function autoTitles() {
     $$(TRUNC).forEach(function (el) {
       if (el.scrollWidth > el.clientWidth + 1) { if (!el.title) { el.title = el.textContent.trim(); el.dataset.autoTitle = "1"; } }
@@ -2777,6 +2971,7 @@
 
   /* v4.2 theme: default follows prefers-color-scheme; an explicit choice is kept in this browser */
   function initTheme() {
+    if (document.documentElement.getAttribute("data-d") === "sb") return;   // Scoreboard design: one dark theme, no toggle
     var b = $("#theme-tg"), root = document.documentElement, mq = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
     function stored() { try { return localStorage.getItem("esb-theme"); } catch (e) { return null; } }
     function paint() {

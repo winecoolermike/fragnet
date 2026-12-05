@@ -362,6 +362,30 @@ def backtest(results, region, division):
                 by_confidence={c: stats([r for r in rows if r[2] == c]) for c in ("high", "medium", "low")})
 
 
+def pre_match(results, want):
+    """v5.24: the chance the model gave team 1 BEFORE each wanted finished match (walk forward, one pass;
+    same numbers backtest() scores). Home page cards show it as the pre-match win % bar."""
+    R, n, out = {}, {}, {}
+    for m in results:
+        a, b = m["t1"]["id"], m["t2"]["id"]
+        pri = PRIOR.get(m.get("division"), 1300.0)
+        if m["id"] in want:
+            ra, rb = R.get(a, pri), R.get(b, pri)
+            out[m["id"]] = round(series_p(1 / (1 + 10 ** ((rb - ra) / 400)), m.get("bo")), 3)
+        for t in (a, b):
+            R.setdefault(t, pri)
+        if is_skip(m):
+            continue
+        k = maps_of(m)
+        n[a] = n.get(a, 0) + len(k); n[b] = n.get(b, 0) + len(k)
+        for s1, s2 in k:
+            ea = 1 / (1 + 10 ** ((R[b] - R[a]) / 400))
+            mult = 1 + min(abs(s1 - s2), MARGIN_CAP_ROUNDS) / 20 if (s1 > 1 or s2 > 1) else 1.0
+            d = K * ((1.0 if s1 > s2 else 0.0) - ea) * mult
+            R[a] += d; R[b] -= d
+    return out
+
+
 def predictions(data, teams, res):
     R, _ = elo(res)
     n = rated_maps(res)
@@ -383,9 +407,12 @@ def predictions(data, teams, res):
     elif os.environ.get("ESB_PRED_REQUIRE_SKILL", "1").strip() == "1":   # quality gate (default on): hide estimates while the backtest is no better than 50/50   # optional quality gate: hide estimates while the backtest is no better than 50/50
         held = [k for k, v in bt.items() if not v.get("n") or (v.get("brier") or 1) >= 0.25]
         out = {mid: v for mid, v in out.items() if divkey.get(mid) not in held}
+    want = {m["id"] for m in ((data.get("cs") or {}).get("matches") or [])
+            if m.get("region") in PRED_REGIONS and m.get("division") in PRED_DIVISIONS and f"{m['region']} {m['division']}" not in held and not is_skip(m)}
+    pre = {} if paused else pre_match(res, want)
     return {"held": held, "paused": paused, "regions": PRED_REGIONS, "divisions": PRED_DIVISIONS, "model": PRED_MODEL, "disclaimer": PRED_DISCLAIMER,
             "backtest": {k: {kk: v.get(kk) for kk in ("n", "brier", "brier_coinflip", "skill_vs_coinflip", "accuracy", "first", "last")} for k, v in bt.items()},
-            "matches": out}
+            "matches": out, "pre": pre}
 
 
 def browser_blob(rk):

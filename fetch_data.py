@@ -660,11 +660,35 @@ def room_url(item):
     return u or (f"{FACEIT_WEB}/en/cs2/room/{quote(item['match_id'], safe='')}" if item.get("match_id") else None)
 
 
+# v5.24 team logos: the team avatar FACEIT already sends inside each listed match (no extra requests).
+# Kept apart from the match rows (cs.logos = {team id: url}) so the match history archive does not grow.
+TEAM_LOGOS = {}
+LOGO_RE = re.compile(r"^https://(?:assets|distribution)\.faceit-cdn\.net/[A-Za-z0-9._/%-]+\.(?:png|jpe?g|webp|gif)$", re.I)
+
+
 def side(team):
     team = team or {}
     if team.get("type") == "bye" or team.get("faction_id") in (None, "", "bye"):
         return None
+    av = team.get("avatar")
+    if isinstance(av, str) and LOGO_RE.match(av) and "default" not in av.lower():
+        TEAM_LOGOS[team.get("faction_id")] = av
     return {"id": team.get("faction_id"), "name": norm(team.get("name")) or "TBD"}
+
+
+def team_logos(out, prev):
+    """{team id: avatar url} for the teams the front page and division tables show; last run's map fills gaps."""
+    want = set()
+    for m in (out.get("matches") or []) + (out.get("upcoming") or []) + (out.get("live") or []):
+        for s in ("t1", "t2"):
+            if m.get(s) and m[s].get("id"):
+                want.add(m[s]["id"])
+    for d in out.get("divisions") or []:
+        for t in d.get("teams") or []:
+            if t.get("id"):
+                want.add(t["id"])
+    old = prev.get("logos") if isinstance(prev.get("logos"), dict) else {}
+    return {k: TEAM_LOGOS.get(k) or old.get(k) for k in sorted(want) if TEAM_LOGOS.get(k) or old.get(k)}
 
 
 def parse_stats(st):
@@ -710,6 +734,7 @@ def fetch_matches(out, prev, conf_champs, season_page, same_season):
         if prev_ok:
             out["matches"] = copy.deepcopy(prev.get("matches") or [])
             out["upcoming"] = copy.deepcopy(prev.get("upcoming") or [])
+            out["logos"] = copy.deepcopy(prev.get("logos") or {})
             out["matches_meta"] = mark_stale(prev.get("matches_meta") or {"fetched_at": prev.get("fetched_at")})
             out["sources"].append(stale_status(name, url, reason, out["matches_meta"].get("fetched_at"),
                                                len(out["matches"]), page=season_page))
@@ -886,6 +911,7 @@ def fetch_matches(out, prev, conf_champs, season_page, same_season):
     out["_extra"]["matches"] = sorted((m for k in fin for m in fin[k] if m["id"] not in kept), key=lambda m: m.get("t") or "", reverse=True)
     out["_extra"]["upcoming"] = sorted((m for k in upc for m in upc[k] if m["id"] not in kept), key=lambda m: m.get("t") or "")
     out["live"] = live
+    out["logos"] = team_logos(out, prev)
     hinfo = update_history(out, fin, matches, conf_champs)
     update_pstats(out, fin, matches)
     out["matches_meta"] = {"fetched_at": now_iso(), "stale": False, "requests": nreq, "list_requests": nlist, "history": hinfo,
