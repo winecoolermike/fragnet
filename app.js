@@ -2144,7 +2144,7 @@
   }
   /* team avatars come in the league data (cs.logos = {team id: image url}, image CDN only); anything else = monogram badge */
   var LOGO_OK = /^https:\/\/(?:assets|distribution)\.faceit-cdn\.net\/[A-Za-z0-9._\/%-]+\.(?:png|jpe?g|webp|gif)$/i;
-  function teamLogoUrl(id) { var u = id && D.cs && D.cs.logos && D.cs.logos[id]; return typeof u === "string" && LOGO_OK.test(u) ? u : ""; }
+  function teamLogoUrl(id) { var u = id && D && D.cs && D.cs.logos && D.cs.logos[id]; return typeof u === "string" && LOGO_OK.test(u) ? u : ""; }
   function teamBadge(name, id, cls) {
     var u = teamLogoUrl(id);
     return '<span class="tb' + (cls ? " " + cls : "") + '" style="--tb:' + sbHue(name) + '" aria-hidden="true"><i>' + esc(sbInit(name)) + "</i>" +
