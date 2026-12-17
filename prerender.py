@@ -578,8 +578,8 @@ def render(d, data_path=""):
     upd = pt(d.get("fetched_at"))
     now = datetime.now(PT)
     today = now.date()
-    intro = std("Esports Scoreboard", "updated " + e(upd),
-                '<div class="infobox hub-intro">Amateur &amp; semi-pro esports: ESEA League CS2, Valorant Challengers and Game Changers. '
+    intro = std("Esports Scoreboard: Esports Standings &amp; Results", "updated " + e(upd),
+                '<div class="infobox hub-intro">Esports standings and results for amateur and semi-pro leagues: ESEA League CS2, Valorant Challengers and Game Changers. '
                 "This is a static snapshot; with JavaScript enabled you get every division, team and player page, match scoreboards and search. All times Pacific.</div>")
     divs = [dv for dv in na_first(cs.get("divisions")) if dv.get("teams")]
     d0 = divs[0] if divs else None
@@ -637,8 +637,7 @@ def render(d, data_path=""):
         )
     side_na = "".join(side_na_items) or '<li class="note">No NA matches yet today.</li>'
     leaders = [f'{dv.get("region")} {dv.get("division")}: {dv["teams"][0].get("name")}' for dv in divs if dv.get("division") == "Advanced"][:3]
-    desc = ("Esports Scoreboard - ESEA League CS2 standings and results" + (f" (leaders {', '.join(leaders)})" if leaders else "")
-            + ", Valorant tier-2 results and esports news." + (f" Updated {upd}." if upd else ""))
+    desc = "Amateur and semi-pro esports standings and results, North America first: ESEA CS2 league standings, Valorant results and esports news."
     return "".join(parts), side, side_na, upd, desc
 
 

@@ -54,7 +54,8 @@ def lastmod_of(p, day):
 
 def sitemap(site, pages, day):
     from xml.sax.saxutils import escape
-    rows = [(site, day)] + [(site + (p.get("path") or p["route"]) + "/", lastmod_of(p, day)) for p in pages]
+    rows = [(site, day)] + [(site + (p.get("path") or p["route"]) + "/", lastmod_of(p, day)) for p in pages
+            if p.get("route") not in ("forums", "search")]   # Dec 16 SEO pass: thin pages are noindex, so keep them out of the sitemap
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
             + "".join(f"<url><loc>{escape(u)}</loc><lastmod>{d}</lastmod></url>\n" for u, d in rows) + "</urlset>\n"), rows
 
@@ -125,11 +126,11 @@ def api_and_llms(s, dist, site, pred=None, path_map=None):
             f"- [API index (JSON)]({site}api/index.json)\n- [CS2 standings, every division (JSON)]({site}api/cs2/standings.json)\n"
             f"- [CS2 latest results (JSON)]({site}api/cs2/results.json)\n- [CS2 upcoming matches (JSON)]({site}api/cs2/upcoming.json)\n"
             f"- [Sitemap]({site}sitemap.xml)\n- [Full text digest]({site}llms-full.txt)\n\n## Sections\n\n"
-            f"- [Counter-Strike 2 :: ESEA League]({site}cs2/): standings for {len(divs)} divisions\n"
-            + "".join(f"- [{x['region']} {x['division']} standings]({x['page']}): {len(x['teams'])} teams\n" for x in divs)
-            + f"- [CS2 results]({site}cs2/results/)\n- [CS2 top players]({site}cs2/players/)\n- [ESB Team Ranking (NA)]({site}cs2/ranking/)\n"
-            f"- [Ranking and rating methodology]({site}cs2/methodology/)\n- [Valorant]({site}valorant/)\n- [Valorant Premier explainer]({site}valorant/premier/): divisions, zones, where standings live\n"
-            f"- [News]({site}news/)\n\n"
+            f"- [ESEA league standings (CS2)]({site}cs2/): standings for {len(divs)} divisions, North America first\n"
+            + "".join(f"- [ESEA {x['region']} {x['division']} standings]({x['page']}): {len(x['teams'])} teams\n" for x in divs)
+            + f"- [ESEA results, CS2 NA match scores]({site}cs2/results/)\n- [ESEA top players (CS2)]({site}cs2/players/)\n- [CS2 NA team rankings (ESEA)]({site}cs2/ranking/)\n"
+            f"- [Ranking and rating methodology]({site}cs2/methodology/)\n- [Valorant Challengers and Game Changers]({site}valorant/)\n- [Valorant results and scores]({site}valorant/results/)\n- [Valorant Premier explainer]({site}valorant/premier/): divisions, zones, where standings live\n"
+            f"- [Esports news (CS2 and Valorant)]({site}news/)\n\n"
             f"## Optional\n\n- [About]({site}about/)\n")
     full = [head, "\n## CS2 standings (top 10 per division)\n"]
     for x in divs:

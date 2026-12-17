@@ -87,6 +87,48 @@ def ilink(route, text, cls=""):
     return f'<a href="{e(route)}/"{(" class=" + chr(34) + cls + chr(34)) if cls else ""}>{e(text)}</a>'
 
 
+# Dec 16 SEO pass: small helpers for structured data and crawlable cross-links between section pages
+SEO_KEYWORDS = {
+    "": "esports scoreboard, esports standings, esports results, amateur esports, semi-pro esports, ESEA standings, ESEA league standings, CS2 league standings, Valorant results",
+    "cs2": "ESEA standings, ESEA league standings, CS2 league standings, ESEA NA standings, ESEA results, CS2 NA rankings",
+    "cs2/results": "ESEA results, CS2 match results, ESEA NA results, CS2 scores",
+    "cs2/results/eu": "ESEA results, CS2 match results, ESEA EU results",
+    "cs2/results/all": "ESEA results, CS2 match results",
+    "cs2/players": "ESEA top players, CS2 player stats, ESEA league stats",
+    "cs2/ranking": "CS2 NA rankings, CS2 NA team rankings, ESEA team rankings, ESEA rankings",
+    "cs2/ranking/eu": "CS2 EU team rankings, ESEA team rankings",
+    "cs2/today": "ESEA schedule, ESEA matches today, CS2 matches today",
+    "cs2/playoffs": "ESEA playoffs, ESEA playoffs bracket, ESEA playoff schedule",
+    "valorant": "Valorant Challengers, Valorant Challengers NA, Valorant Game Changers, Valorant esports",
+    "valorant/results": "Valorant results, Valorant results today, Valorant scores, Valorant match results, Valorant NA results",
+    "valorant/players": "Valorant top players, Valorant Challengers stats",
+    "valorant/premier": "Valorant Premier, Valorant Premier divisions, Valorant Premier standings, Valorant Premier schedule",
+    "news": "esports news, CS2 news, Valorant news",
+    "recruiting": "CS2 LFT, CS2 LFG, ESEA LFT, CS2 team looking for players",
+}
+NOINDEX_ROUTES = {"forums", "search"}   # thin pages: forums are "coming soon", search needs JavaScript
+
+
+def seo_keywords(route):
+    if route in SEO_KEYWORDS:
+        return SEO_KEYWORDS[route]
+    m = re.fullmatch(r"cs2/(na|eu)-(advanced|main|intermediate)", route)
+    if m:
+        return f"ESEA {m.group(1).upper()} {m.group(2).capitalize()} standings, ESEA standings, ESEA league standings, CS2 league standings"
+    return None
+
+
+def dataset(site, route, name, desc, keywords):
+    return {"@context": "https://schema.org", "@type": "Dataset", "name": name, "description": desc,
+            "url": site + route + "/", "keywords": keywords, "isAccessibleForFree": True,
+            "creator": {"@type": "Organization", "name": "Esports Scoreboard", "url": site},
+            "publisher": {"@id": site + "#org"}}
+
+
+def seo_links(items):
+    return '<div class="note seo-links">See also: ' + " &middot; ".join(ilink(r, t) for r, t in items) + "</div>"
+
+
 def kv(rows):
     return ('<div class="rankbox"><table class="tbl kv"><tbody>'
             + "".join(f'<tr><th scope="row">{e(k)}</th><td>{v}</td></tr>' for k, v in rows if v not in (None, ""))
@@ -263,28 +305,34 @@ class Site:
                 rows.append(f'<tr><td class="rk"><span>{e(t.get("rank"))}</span></td><td class="team">{self.cs_side(t)}<span class="cc">{e(t.get("country"))}</span></td>'
                             f'<td class="n">{int(num(t.get("w")))}</td><td class="n">{int(num(t.get("l")))}</td><td class="n"><b>{int(num(t.get("pts")))}</b></td><td class="c">{self.form_html(self.form(t.get("id")))}</td></tr>')
             name = f'{dv.get("region")} {dv.get("division")}'
-            body = (std(f"Counter-Strike 2 :: {e(name)} Standings", e(season), "")
+            body = (std(f"ESEA {e(name)} Standings", "CS2 &middot; " + e(season), "")
                     + table(['<th class="first c">#</th>', "<th>Team</th>", '<th class="n">W</th>', '<th class="n">L</th>', '<th class="n">Pts</th>', '<th class="c">Form</th>'], rows)
-                    + f'<div class="note">{e(dv.get("stage") or "")} &middot; {ext(dv.get("link"), "full table on FACEIT")}</div>')
+                    + f'<div class="note">{e(dv.get("stage") or "")} &middot; {len(dv.get("teams") or [])} teams</div>'
+                    + seo_links([("cs2", "All ESEA league standings"), ("cs2/results" + ("" if dv.get("region") == "NA" else "/eu"), f"ESEA {dv.get('region')} results"),
+                                 ("cs2/ranking" + ("" if dv.get("region") == "NA" else "/eu"), f"CS2 {dv.get('region')} team rankings"), ("cs2/players", "ESEA top players")]))
             lead = (dv.get("teams") or [{}])[0]
-            desc = f"ESEA {season} {name} standings: {len(dv.get('teams') or [])} teams, led by {lead.get('name')} ({int(num(lead.get('w')))}-{int(num(lead.get('l')))}). Form, results and rosters on Esports Scoreboard."
-            self.add("cs2/" + self.div_id(dv), f"{name} Standings :: ESEA League CS2", desc, body)
+            n_teams = len(dv.get("teams") or [])
+            desc = f"ESEA {name} standings, {season}: all {n_teams} teams with wins, losses, points and recent form" + (f", led by {lead.get('name')} ({int(num(lead.get('w')))}-{int(num(lead.get('l')))})" if lead.get("name") else "") + ". Updated every 30 minutes."
+            ld = dataset(self.site, "cs2/" + self.div_id(dv), f"ESEA {name} standings ({season})", desc, ["ESEA standings", f"ESEA {name} standings", "CS2 league standings"])
+            self.add("cs2/" + self.div_id(dv), f"ESEA {name} Standings :: CS2", desc, body, ld=ld)
             ov.append(f'<tr><td class="team">{ilink("cs2/" + self.div_id(dv), name)}</td><td>{self.cs_side(lead) if lead.get("name") else "&ndash;"}</td><td class="n">{len(dv.get("teams") or [])}</td></tr>')
         if ov:
-            self.add("cs2", "Counter-Strike 2 :: ESEA League", f"ESEA {season} CS2 standings for {len(ov)} divisions in North America and Europe, with leaders, form, results and top players.",
-                     std("Counter-Strike 2 :: ESEA League", e(season), table(['<th class="first">Division</th>', "<th>Leader</th>", '<th class="n">Teams</th>'], ov)))
+            self.add("cs2", "ESEA League Standings :: CS2 NA & EU", f"ESEA league standings for CS2 {season}: NA and EU Advanced, Main and Intermediate divisions, with leaders, results and top players.",
+                     std("ESEA League Standings :: CS2", e(season), table(['<th class="first">Division</th>', "<th>Leader</th>", '<th class="n">Teams</th>'], ov)
+                         + seo_links([("cs2/results", "ESEA NA results"), ("cs2/ranking", "CS2 NA team rankings"), ("cs2/players", "ESEA top players"), ("cs2/today", "ESEA matches today"), ("cs2/playoffs", "ESEA playoffs")])),
+                     ld=dataset(self.site, "cs2", f"ESEA league standings ({season})", "ESEA league standings for CS2 in North America and Europe.", ["ESEA standings", "ESEA league standings", "CS2 league standings"]))
         def res_tabs(cur):
             items = [("NA", "cs2/results", cur == "NA"), ("EU", "cs2/results/eu", cur == "EU"), ("All", "cs2/results/all", cur == "all")]
             return '<div class="segs"><div class="seg" role="group" aria-label="Region"><span class="seg-l">Region</span>' + "".join(
                 f'<a href="{e(route)}/"' + (' class="on" aria-current="true"' if on else "") + f">{e(label)}</a>" for label, route, on in items) + "</div></div>"
         na_fin = [m for m in self.fin if m.get("region") == "NA"]
         eu_fin = [m for m in self.fin if m.get("region") == "EU"]
-        self.add("cs2/results", "CS2 Match Results :: ESEA League NA", f"Latest ESEA League ({season}) match results in North America, with scores, maps and scoreboards. EU results are on the EU tab.",
-                 std("Counter-Strike 2 :: Match Results", "NA", res_tabs("NA") + self.cs_results(na_fin, 50)))
-        self.add("cs2/results/eu", "CS2 Match Results :: ESEA League EU", f"Latest ESEA League ({season}) match results in Europe, with scores, maps and scoreboards.",
-                 std("Counter-Strike 2 :: Match Results", "EU", res_tabs("EU") + self.cs_results(eu_fin, 50)))
-        self.add("cs2/results/all", "CS2 Match Results :: ESEA League NA + EU", f"Latest ESEA League ({season}) match results in North America and Europe, with scores, maps and scoreboards.",
-                 std("Counter-Strike 2 :: Match Results", "NA + EU", res_tabs("all") + self.cs_results(self.fin, 50)))
+        self.add("cs2/results", "ESEA Results :: CS2 NA Match Scores", f"Latest ESEA results for CS2 in North America, {season}: match scores, maps and full scoreboards, newest first. EU results are on the EU tab.",
+                 std("ESEA NA Match Results", "CS2 &middot; " + e(season), res_tabs("NA") + self.cs_results(na_fin, 50)))
+        self.add("cs2/results/eu", "ESEA Results :: CS2 EU Match Scores", f"Latest ESEA results for CS2 in Europe, {season}: match scores, maps and full scoreboards, newest first.",
+                 std("ESEA EU Match Results", "CS2 &middot; " + e(season), res_tabs("EU") + self.cs_results(eu_fin, 50)))
+        self.add("cs2/results/all", "ESEA Results :: CS2 NA & EU Scores", f"Latest ESEA results for CS2 in North America and Europe, {season}: match scores, maps and full scoreboards, newest first.",
+                 std("ESEA Match Results :: NA + EU", "CS2 &middot; " + e(season), res_tabs("all") + self.cs_results(self.fin, 50)))
         # v4.6: every division, top 25 by ESB Rating (min. 20 rounds) from all players with stats; the live page sorts/filters/pages the rest
         minr = int(num((cs.get("top_players_meta") or {}).get("min_rounds") or 20))
         body, total = "", 0
@@ -299,8 +347,8 @@ class Site:
             name = f'{dv.get("region")} {dv.get("division")}'
             body += f'<h2 class="subhead">Top Fraggers :: {e(name)}</h2>' + (table(['<th class="first c">#</th>', "<th>Player</th>", '<th class="n hide-sm">Rnds</th>', '<th class="n">Rating</th>', '<th class="n">K/D</th>', '<th class="n">ADR</th>', '<th class="n hide-sm">HS%</th>'], rows)
                      + f'<div class="note">Top {len(rows)} of {len(pool)} players with at least {minr} rounds, by ESB Rating 1.0.</div>' if rows else f'<div class="empty">No player in {e(name)} has {minr} rounds yet.</div>')
-        self.add("cs2/players", "Top Fraggers :: ESEA League CS2", f"ESEA League ({season}) top fraggers in every NA and EU division: {total} players with {minr}+ rounds, by ESB Rating 1.0 with K/D, ADR and headshot rate.",
-                 std("Counter-Strike 2 :: Top Fraggers", "every division", body))
+        self.add("cs2/players", "ESEA Top Players :: CS2 League Stats", f"ESEA League ({season}) top fraggers in every NA and EU division: {total} players with {minr}+ rounds, by ESB Rating 1.0 with K/D, ADR and headshot rate.",
+                 std("ESEA Top Players :: CS2", "every division", body))
         # teams with at least one tracked match
         for tid, (t, dv) in self.team_rank.items():
             ms = self.by_team.get(tid, [])
@@ -520,20 +568,20 @@ class Site:
             w0 = (ev.get("standings") or [{}])[0]
             self.add(f"valorant/event-{i + 1}", f"{ev.get('title')} :: Valorant", f"{ev.get('title')} ({ev.get('dates')}) final standings" + (f", won by {w0.get('team')}" if w0.get("team") else "") + ". Teams, prize money and top players on Esports Scoreboard.", body)
         rows = [f'<tr><td class="team">{ilink("valorant/event-" + str(i + 1), evs[i].get("title"))}</td><td class="hide-sm dim">{e(evs[i].get("dates"))}</td></tr>' for i in order]
-        self.add("valorant", "Valorant :: Challengers / Game Changers", f"{len(evs)} Valorant Challengers and Game Changers events tracked: final standings, results and top players.",
-                 std("Valorant :: Tracked Events", "", table(['<th class="first">Event</th>', '<th class="hide-sm">Dates</th>'], rows)))
+        self.add("valorant", "Valorant Challengers & Game Changers", f"Valorant Challengers and Game Changers events, North America first: final standings, results, prize money and top players.",
+                 std("Valorant Challengers & Game Changers", f"{len(evs)} events", table(['<th class="first">Event</th>', '<th class="hide-sm">Dates</th>'], rows)))
         for m in self.vres:
             for side in ("team1", "team2"):
                 if slug(m.get(side)):
                     teams.setdefault(slug(m.get(side)), {"name": m.get(side), "place": [], "res": [], "country": ""})["res"].append(m)
-        self.add("valorant/results", "Valorant Results :: Challengers / Game Changers", f"Latest {len(self.vres)} tier-2 and Game Changers Valorant results from vlr.gg.",
-                 std("Valorant :: Recent Results", "", self.v_results(self.vres, 60)))
+        self.add("valorant/results", "Valorant Results & Scores", f"Latest Valorant esports results and scores: Challengers, Game Changers and invitational matches with series scores, dates and events.",
+                 std("Valorant Results & Scores", "latest matches", self.v_results(self.vres, 60)))
         acols = self.vx.get("agg_cols") or []
         agg = [dict(zip(acols, r)) for r in self.vx.get("agg") or []]
         tp = sorted([p for p in agg if num(p.get("rnd")) >= 100 and num(p.get("rating"))], key=lambda p: (-num(p.get("rating")), -num(p.get("acs")), str(p.get("name")).lower()))[:100] or (val.get("top_players") or [])
         rows = [f'<tr><td class="rk"><span>{i + 1}</span></td><td class="team">{self.vplink(p.get("name"))}</td><td class="n">{num(p.get("rating")):.2f}</td><td class="n">{round(num(p.get("acs")))}</td></tr>' for i, p in enumerate(tp)]
-        self.add("valorant/players", "Valorant Top Players :: Challengers / Game Changers", f"Top {len(tp)} Valorant Challengers / Game Changers players by vlr.gg rating (100+ rounds) across the tracked events.",
-                 std("Valorant :: Top Players", "", table(['<th class="first c">#</th>', "<th>Player</th>", '<th class="n">R</th>', '<th class="n">ACS</th>'], rows)))
+        self.add("valorant/players", "Valorant Top Players :: Challengers", f"Top {len(tp)} Valorant Challengers and Game Changers players by rating (100+ rounds) across the tracked events, with ACS.",
+                 std("Valorant Top Players :: Challengers", "", table(['<th class="first c">#</th>', "<th>Player</th>", '<th class="n">R</th>', '<th class="n">ACS</th>'], rows)))
         for sl, t in teams.items():
             if not t["res"] or not SAFE_SEG.match(sl):
                 continue                  # >= 1 tracked match
@@ -547,9 +595,9 @@ class Site:
             self.og_jobs[ogk] = (t["name"], "Valorant · Challengers / Game Changers", [("SERIES", f"{w}-{l}"), ("EVENTS", str(len(t["place"]))), ("LATEST", pt(t["res"][0].get("ts"), "%b %-d") or "-")], (200, 40, 40))
             self.add("team/val/" + sl, f"{t['name']} :: Valorant team", f"{t['name']}: {w}-{l} in the tracked Valorant tier-2 results" + (f", {len(t['place'])} event placing(s)" if t["place"] else "") + ". Results and roster on Esports Scoreboard.",
                      body, og=ogk, kind="team", ld={"@context": "https://schema.org", "@type": "SportsTeam", "name": t["name"], "sport": "Valorant", "url": self.site + "team/val/" + sl + "/"})
-        self.add("valorant/premier", "Valorant Premier explained :: divisions, zones, standings",
-                 "What VALORANT Premier is: Riot's in-game amateur team ladder below Challengers. Divisions from Open to Invite, zones (US East, US Central, US West first), Premier Score, and where standings live.",
-                 std("Valorant :: Premier", "Riot&rsquo;s in-game amateur ladder", PREMIER_BODY + "<ul>" + "".join(f"<li>{ext(u, t)}</li>" for u, t in PREMIER_LINKS) + "</ul>"
+        self.add("valorant/premier", "Valorant Premier Divisions & Standings",
+                 "What Valorant Premier is: divisions from Open to Invite, zones (US East, Central, West first), Premier Score, and where standings live.",
+                 std("Valorant Premier Explained", "Riot&rsquo;s in-game amateur ladder", PREMIER_BODY + "<ul>" + "".join(f"<li>{ext(u, t)}</li>" for u, t in PREMIER_LINKS) + "</ul>"
                      + '<div class="note">Summary of Riot&rsquo;s public Premier pages as of Nov 13, 2026; Riot can change the rules each Stage. Not affiliated with Riot Games.</div>'),
                  crumbs=[("Valorant", "valorant")])
         self._vteams = teams
@@ -568,7 +616,7 @@ class Site:
             info = kv([("Team", self.vteam_link(tm) if tm and slug(tm) in teams and teams[slug(tm)]["res"] else e(tm or p.get("tag") or "-")),
                        ("Rating", f'<b>{num(p.get("rating")):.2f}</b>'), ("ACS", str(round(num(p.get("acs"))))), ("K/D", f'{num(p.get("kd")):.2f}' if p.get("kd") is not None else "-"),
                        ("Rounds / maps", f'{int(num(p.get("rnd")))} / {int(num(p.get("maps")))}')])
-            self.add("player/val/" + name, f"{name} :: Valorant player", f"{name}" + (f" ({tm})" if tm else "") + f": vlr.gg rating {num(p.get('rating')):.2f}, ACS {round(num(p.get('acs')))} over {int(num(p.get('rnd')))} rounds in the tracked Challengers / Game Changers events.",
+            self.add("player/val/" + name, f"{name} :: Valorant player", f"{name}" + (f" ({tm})" if tm else "") + f": rating {num(p.get('rating')):.2f}, ACS {round(num(p.get('acs')))} over {int(num(p.get('rnd')))} rounds in the tracked Challengers / Game Changers events.",
                      std(e(name), "Valorant &middot; player", info), og=("val-team-" + slug(tm)) if tm and ("val-team-" + slug(tm)) in self.og_jobs else None, kind="player",
                      ld={"@context": "https://schema.org", "@type": "Person", "name": name, "url": self.site + "player/val/" + name + "/"})
         for m in self.vres:
@@ -597,18 +645,18 @@ class Site:
     def build_rest(self):
         news = sorted((self.d.get("news") or {}).get("items") or [], key=lambda n: n.get("date") or "", reverse=True)[:40]
         if news:
-            self.add("news", "Esports News :: Esports Scoreboard", f"Latest esports headlines (CS2, Valorant) from {', '.join(sorted({str(n.get('source')) for n in news})[:5])}.",
+            self.add("news", "Esports News :: CS2 & Valorant", "Latest esports news for Counter-Strike 2 and Valorant: headlines, roster moves, tournament news and patch notes, newest first.",
                      std("Esports Scoreboard News Wire", f"{len(news)} headlines", '<div class="newsbox">' + "".join(f'<div class="item">{ext(n.get("url"), n.get("title"))}<span class="src">({e(n.get("source"))})</span></div>' for n in news) + "</div>"))
 
         # audit B5: natural section URLs get real pages (the SPA takes over with JS)
         cs = self.d.get("cs") or {}
         today = [m for m in (cs.get("upcoming") or []) + (cs.get("live") or [])][:30]
-        self.add("cs2/today", "CS2 Matches Today :: ESEA League", "Today's ESEA CS2 matches with live status, times in Pacific Time, and links to FACEIT match rooms.",
-                 std("Matches Today", "CS2 &middot; ESEA", f'<div class="infobox">{len(today)} upcoming or live ESEA matches in the latest data. Enable JavaScript for live status, filters and the day strip.</div>' +
+        self.add("cs2/today", "ESEA Schedule :: CS2 Matches Today", "Today's ESEA CS2 matches and schedule, NA first, with live status and start times in Pacific Time.",
+                 std("ESEA Schedule :: Matches Today", "CS2 &middot; ESEA", f'<div class="infobox">{len(today)} upcoming or live ESEA matches in the latest data. Enable JavaScript for live status, filters and the day strip.</div>' +
                      "".join(f'<div class="spot-line">{e(pt(m.get("t"), "%a %H:%M"))} &middot; {e((m.get("t1") or {}).get("name"))} vs {e((m.get("t2") or {}).get("name"))} <span class="dim">{e(m.get("region"))} {e(m.get("division"))}</span></div>' for m in today[:20])))
         self.add("forums", "Forums :: Esports Scoreboard", "Esports Scoreboard community forums: coming soon.",
                  std("Forums", "coming soon", '<div class="infobox">Forums are coming soon.</div>'))
-        self.add("recruiting", "LFP / LFT recruiting board :: Esports Scoreboard", "Amateur and semi-pro teams looking for players and players looking for teams, reviewed before posting.",
+        self.add("recruiting", "CS2 LFT / LFP Recruiting Board", "Amateur and semi-pro teams looking for players and players looking for teams, reviewed before posting.",
                  std("LFP / LFT Recruiting Board", "reviewed posts", '<div class="infobox">Teams looking for players and players looking for teams. Posts are reviewed before they appear. Enable JavaScript to see the board and the post forms.</div>'))
         self.add("about", "About :: Esports Scoreboard", "About Esports Scoreboard, an independent fan-made tracker for amateur and semi-pro CS2 leagues, Valorant and esports news.",
                  std("About Esports Scoreboard", "independent fan project",
@@ -683,8 +731,8 @@ class Site:
             body = (f'<div class="infobox">ESB Team Ranking, {reg}, as of {asof}. {e(rk["formula_team"])} <a href="cs2/methodology/">Methodology</a></div>' +
                     (table(['<th class="first c">#</th>', "<th>Team</th>", "<th>Division</th>", '<th class="n">Points</th>', '<th class="n">W-L</th>', '<th class="n">Overall</th>'], rows) if rows
                      else '<div class="empty">No team has played 3 matches yet this season, so nobody is ranked yet.</div>'))
-            self.add("cs2/ranking" + ("" if reg == "NA" else "/eu"), f"ESB Team Ranking {reg} :: CS2 ESEA", f"Weekly Elo-style ranking of ESEA {reg} CS2 teams across Advanced, Main and Intermediate, from real FACEIT map results.",
-                     std(f"ESB Team Ranking :: {reg}", f"{len(rows)} teams", body))
+            self.add("cs2/ranking" + ("" if reg == "NA" else "/eu"), f"CS2 {reg} Team Rankings :: ESEA League", f"CS2 {reg} team rankings across ESEA Advanced, Main and Intermediate, updated weekly from map results with a published Elo-style formula.",
+                     std(f"CS2 {reg} Team Rankings :: ESEA", f"{len(rows)} teams", body))
         def t20(lst):
             rows = [f'<tr><td class="first c">{i + 1}</td><td class="team">{pl(p["nick"])}</td><td>{e(p["region"] + " " + p["division"])}</td><td class="n"><b>{p["rating"]:.2f}</b></td><td class="n">{p["rounds"]}</td></tr>' for i, p in enumerate(lst)]
             return table(['<th class="first c">#</th>', "<th>Player</th>", "<th>Division</th>", '<th class="n">Rating</th>', '<th class="n">Rounds</th>'], rows) if rows else '<div class="empty">No player has enough rounds yet.</div>'
@@ -698,13 +746,13 @@ class Site:
         for k in divs:
             lst = tops.get(k) or []
             route = "cs2/top20" + ("" if k == "NA Advanced" else "/" + dsl(k))
-            self.add(route, f"{k} Top 20 CS2 players of the season :: ESEA", f"Top 20 ESEA {k} CS2 players of the season by ESB Rating 1.0 ({k} average = 1.00).",
+            self.add(route, f"ESEA {k} Top 20 Players", f"Top 20 ESEA {k} CS2 players of the season by ESB Rating 1.0 ({k} average = 1.00).",
                      std(f"Top 20 :: {e(k)}", "season", f'<div class="infobox">As of {asof}. {e(rk["formula_player"])}</div>' + t20(lst)))
             d = (a.get("divs") or {}).get(k) or {}
             aw = [f'<tr><th>MVP</th><td>{pl(d["mvp"]["nick"]) + " (rating " + format(d["mvp"]["rating"], ".2f") + ")" if d.get("mvp") else "no eligible pick yet"}</td></tr>',
                   f'<tr><th>Best team</th><td>{tl(d["best_team"]) if d.get("best_team") else "no ranked team yet"}</td></tr>',
                   f'<tr><th>Breakout team</th><td>{tl(d["breakout"]) + " (+" + format(d["breakout"]["gain"], ".1f") + ")" if d.get("breakout") else "no ranked team yet"}</td></tr>']
-            self.add("cs2/awards" + ("" if k == "NA Advanced" else "/" + dsl(k)), f"{k} CS2 season awards :: ESEA", f"ESEA {k} CS2 season awards: MVP, best team and breakout team from published formulas.",
+            self.add("cs2/awards" + ("" if k == "NA Advanced" else "/" + dsl(k)), f"ESEA {k} CS2 Season Awards", f"ESEA {k} CS2 season awards: MVP, best team and breakout team from published formulas.",
                      std(f"Season Awards :: {e(k)}", "season in progress" if inprog else "final", f'<div class="infobox">{"Season in progress, standings as of " + asof if inprog else "Season finished"}.</div>' +
                          '<table class="tbl awards"><tbody>' + "".join(aw) + "</tbody></table>" + f'<div class="note">Not awarded: {e(" ".join(a.get("omitted") or []))}</div>' + t20(lst)))
         self.add("cs2/top20/esea", "ESEA Top 20 (just for fun) :: CS2", "Combined ESEA CS2 Top 20, just for fun: Advanced players only until opponent-strength weighting exists.",
@@ -712,9 +760,9 @@ class Site:
         self.add("cs2/methodology", "ESB Ranking and Rating methodology", "Exact formulas for the Esports Scoreboard team ranking (Elo on maps) and ESB Rating 1.0 for ESEA CS2 players, compared per division.",
                  std("Ranking and Rating Methodology", "formulas", f'<div class="infobox method"><h3>ESB Team Ranking</h3><p>{e(rk["formula_team"])}</p><h3>ESB Rating 1.0</h3><p>{e(rk["formula_player"])}</p></div>'))
         po = rk.get("playoffs") or {}
-        self.add("cs2/playoffs", "ESEA CS2 playoffs :: Esports Scoreboard", "ESEA CS2 playoff brackets and event MVP once FACEIT publishes playoff matches.",
-                 std("Playoffs", "ESEA", ('<div class="infobox">' + (f"{len(po.get('matches') or [])} playoff matches listed." if po.get("matches") else "Playoffs have not started; the bracket appears once FACEIT lists playoff matches.") + "</div>") +
-                     "<ul>" + "".join(f'<li>{ext(d["link"], "ESEA " + d["region"] + " " + d["division"] + " on FACEIT")}</li>' for d in po.get("links") or [] if d.get("link")) + "</ul>"))
+        self.add("cs2/playoffs", "ESEA Playoffs :: CS2 Brackets", "ESEA CS2 playoff brackets, schedule and event MVP for each NA and EU division, posted once playoff matches are listed.",
+                 std("ESEA Playoffs", "CS2", ('<div class="infobox">' + (f"{len(po.get('matches') or [])} playoff matches listed." if po.get("matches") else "Playoffs have not started; the bracket appears once playoff matches are listed.") + "</div>") +
+                     "<ul>" + "".join(f'<li>{ext(d["link"], "ESEA " + d["region"] + " " + d["division"] + " official page")}</li>' for d in po.get("links") or [] if d.get("link")) + "</ul>"))
         # v6.2 weekly pick cards
         sp = load(os.path.join(self.dist, "spot.json"))
         for w in sp.get("weeks") or []:
@@ -766,6 +814,13 @@ class Site:
                      f'<meta property="og:image:alt" content="{e(p["title"])}">', f'<meta name="twitter:image" content="{e(og_url)}">']
         for ld in ([p["ld"]] if p.get("ld") else []) + [self.breadcrumbs(p)]:
             tags.append('<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c") + "</script>")
+        kw = seo_keywords(p["route"])
+        if kw:
+            tags.append(f'<meta name="keywords" content="{e(kw)}">')
+        title = p["title"] if p["title"].endswith("Esports Scoreboard") else p["title"] + " :: Esports Scoreboard"
+        tags += [f'<meta name="twitter:title" content="{e(title)}">', f'<meta name="twitter:description" content="{e(p["desc"])}">']
+        if p["route"] in NOINDEX_ROUTES:
+            tags.append('<meta name="robots" content="noindex,follow">')
         return tags, url
 
     def render_page(self, tpl, p, og_url):
@@ -854,6 +909,9 @@ def draw_og(path, title, sub, stats, accent):
     im.save(path, optimize=True)
 
 
+HOME_TITLE = "Esports Scoreboard: ESEA Standings & Valorant Results"
+
+
 def build(dist, site, og_cache, do_og=True):
     t0 = time.time()
     SITE_LABEL[0] = re.sub(r"^https?://", "", site).rstrip("/")
@@ -923,7 +981,12 @@ def build(dist, site, og_cache, do_og=True):
         n += 1
     # front page: canonical, share image, JSON-LD (prerender.py adds the snapshot afterwards)
     home = re.sub(r'(<meta property="og:url" content=")[^"]*(">)', lambda m: m.group(1) + e(site) + m.group(2), tpl, count=1)
+    home = re.sub(r"<title>[^<]*</title>", lambda _: f"<title>{e(HOME_TITLE)}</title>", home, count=1)
+    for attr in ('property="og:title"',):
+        home = re.sub(r'(<meta ' + re.escape(attr) + r' content=")[^"]*(">)', lambda m: m.group(1) + e(HOME_TITLE) + m.group(2), home, count=1)
     home = home.replace("</head>", f'<link rel="canonical" href="{e(site)}">\n'
+                       + f'<meta name="keywords" content="{e(SEO_KEYWORDS[""])}">\n'
+                       + f'<meta name="twitter:title" content="{e(HOME_TITLE)}">\n'
                        + (f'<meta property="og:image" content="{e(og_url["site"])}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n' if og_url.get("site") else "")
                        + (f'<meta name="twitter:image" content="{e(og_url["site"])}">\n' if og_url.get("site") else "")
                        + seo.ld_tags(seo.home_ld(site)) + "</head>", 1)

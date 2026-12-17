@@ -88,6 +88,7 @@
   };
   /* v4.5 path pages (e.g. team/cs2/<id>/): the route comes from <meta name="fragnet-route"> until a hash is set.
      Hash links on those pages resolve through <base> to the front page, so navigation stays the plain hash SPA. */
+  var SEO_TITLE0 = document.title;   // Dec 16 SEO pass: the prerendered <title> of this URL
   var PATH_ROUTE = (function () {
     var m = document.querySelector('meta[name="fragnet-route"]'), b = document.querySelector("base[href]");
     if (b) b.setAttribute("href", document.baseURI + (location.protocol === "file:" ? "index.html" : ""));   // freeze it; file:// has no directory index
@@ -2128,7 +2129,7 @@
       card("cs2", csT, [["Standings", csHome()], ["Results", "cs2/results"], ["Top Players", "cs2/players"], ["Matches Today", "cs2/today"]]) +
       card("valorant", vT, [["Events", "valorant/events"], ["Results", "valorant/results"], ["Top Players", "valorant/players"]]) +
       "</div>";
-    var intro = '<div class="infobox hub-intro">Amateur &amp; semi-pro esports: ESEA League CS2, Valorant Challengers and Game Changers. All times Pacific.</div>';
+    var intro = '<div class="infobox hub-intro">Esports standings and results for amateur and semi-pro leagues: ESEA League CS2, Valorant Challengers and Game Changers. All times Pacific.</div>';
     return std("Esports Scoreboard", "updated " + fmt(D.fetched_at, "short"), intro) + discordBox("home") +
       '<div class="hb"><div class="hb-main">' + homePredBox() + hbResults() + hbNews() + cards + homeSpot() + myMatches("home") + '</div>' +
       '<div class="hb-rail">' + hbRanking() + hbPlayers() + hbEvents() + "</div></div>";
@@ -2316,7 +2317,7 @@
       card("valorant", vT, [["Events", "valorant/events"], ["Results", "valorant/results"], ["Top Players", "valorant/players"]]) + "</div>";
     var intro = '<section class="sb-intro"><h2>About Esports Scoreboard</h2><p>Scores, standings, player ratings and match previews for amateur and semi-pro esports: ESEA League CS2 (North America first, then Europe), plus Valorant Challengers and Game Changers. Updated about every 30 minutes. All times Pacific.</p>' +
       '<p class="sbi-upd">Updated ' + fmt(D.fetched_at, "short") + ' &middot; <a href="#about">About</a> &middot; <a href="#cs2/methodology">How ratings work</a></p></section>';
-    return '<h1 class="sr-only">Esports Scoreboard</h1>' + sbTicker(L) + discordBox("home") +
+    return '<h1 class="sr-only">Esports Scoreboard: Esports Standings &amp; Results</h1>' + sbTicker(L) + discordBox("home") +
       '<div class="sbh"><div class="sbh-hero">' + sbFeatured(L) + sbNext(L) + "</div>" +
       '<div class="sbh-main"><div class="sbh-col">' + sbMatches(L) + hbNews() + '</div><div class="sbh-rail">' + hbRanking() + hbPlayers() + hbEvents() + "</div></div>" +
       cards + intro + homeSpot() + myMatches("home") + "</div>";
@@ -2337,7 +2338,7 @@
     if (/^(ranking|top20|methodology|awards|playoffs)$/.test(sub)) {
       var V6 = { ranking: ["ESB Team Ranking", vRanking], top20: ["Top 20 Players of the Season", vTop20], methodology: ["Ranking and Rating Methodology", vMethod], awards: ["Season Awards", vAwards], playoffs: ["Playoffs", vPlayoffs] };
       var bodyR = V6[sub][1](parts[1]);
-      return gameHead("cs2", sub === "methodology" ? "ranking" : sub, "Counter-Strike 2 :: " + V6[sub][0]) + bodyR;
+      return gameHead("cs2", sub === "methodology" ? "ranking" : sub, sub === "ranking" ? "CS2 " + ((parts[1] || "").toLowerCase() === "eu" ? "EU" : "NA") + " Team Rankings :: ESEA" : sub === "playoffs" ? "ESEA Playoffs" : "Counter-Strike 2 :: " + V6[sub][0]) + bodyR;
     }
     if (sub && ids.length && ids.indexOf(sub) < 0 && sub !== "players" && sub !== "results" && sub !== "today" && sub !== "standings") return pageNotFound(["cs2"].concat(parts));
     if (!sub || (ids.indexOf(sub) < 0 && sub !== "players" && sub !== "results" && sub !== "today")) sub = ids[0] || "players";
@@ -2362,7 +2363,7 @@
       TODAY_SEL = null; TODAY_F = null;
       parts.slice(1).forEach(function (x) { if (keyFromIso(x)) TODAY_SEL = keyFromIso(x); var fm = /^f-([a-z0-9]+)$/.exec(x || ""); if (fm) TODAY_F = fm[1]; });
       if (TODAY_F && FILTERS.some(function (x) { return x[0] === TODAY_F; })) lsSet("esb-today-filter", TODAY_F);
-      return gameHead("cs2", "today", "Counter-Strike 2 :: ESEA League") + myMatches("today") + todayBoard();
+      return gameHead("cs2", "today", "ESEA Schedule :: Matches Today") + myMatches("today") + todayBoard();
     } else if (sub === "players") {
       title = "Top Fraggers";
       body = csBoard(parts.slice(1));
@@ -2403,7 +2404,11 @@
       body += '<h2 class="subhead">' + esc(dsel.region + " " + dsel.division) + ' Results <small><a href="#cs2/results">all results &raquo;</a></small></h2>' + csResultsTable(df.slice(0, 10), { what: "finished matches in this division" }) +
         '<h2 class="subhead">Upcoming Matches</h2>' + csUpcomingTable(du.slice(0, 8)) + csMatchNote();
     }
-    return gameHead("cs2", section, "Counter-Strike 2 :: ESEA League", segs) + srcLine("cs") + (section === "standings" ? info : "") +
+    var seoHead = "Counter-Strike 2 :: ESEA League";   // Dec 16 SEO pass: page-specific H1 instead of one generic heading
+    if (section === "standings" && ids.indexOf(sub) >= 0) { var hd = divs[ids.indexOf(sub)]; seoHead = "ESEA " + hd.region + " " + hd.division + " Standings"; }
+    else if (section === "results") seoHead = rreg === "all" ? "ESEA Match Results :: NA + EU" : "ESEA " + rreg + " Match Results";
+    else if (section === "players") seoHead = "ESEA Top Players :: CS2";
+    return gameHead("cs2", section, seoHead, segs) + srcLine("cs") + (section === "standings" ? info : "") +
       '<h2 class="subhead">' + esc(title) + (section === "standings" && ids.indexOf(sub) >= 0 ? pinBtn(sub, title) : "") + "</h2>" + body;
   }
 
@@ -2411,7 +2416,7 @@
   var PREMIER_LINKS = [["https://playvalorant.com/en-us/news/game-updates/premier-launch-faq/", "Premier launch FAQ (playvalorant.com)"], ["https://support-valorant.riotgames.com/hc/en-us/articles/42083133112339-Premier-Divisions", "Premier Divisions (Riot Support)"], ["https://support-valorant.riotgames.com/hc/en-us/articles/42089892246035-Premier-Team-Hub-Score", "Premier Team Hub &amp; Score (Riot Support)"]];
   function vPremier() {
     setCrumbs([["Valorant", "valorant"], ["Premier"]]);
-    return gameHead("valorant", "premier", "Valorant :: Premier") +
+    return gameHead("valorant", "premier", "Valorant Premier Explained") +
       '<h2 class="subhead">Valorant Premier explained <small>Riot&rsquo;s in-game amateur ladder</small></h2>' + "<div class=\"infobox\"><b>Premier</b> is Riot&rsquo;s official in-game team competition for VALORANT: the amateur and semi-pro ladder below the Challengers leagues. Teams enroll for each Stage, play weekly matches on set evenings, and the best teams in each division qualify for a playoff tournament. The top divisions (Contender and Invite) are the road toward Challengers League.</div><h2 class=\"subhead\">Divisions <small>entry level first</small></h2><div class=\"rankbox\"><table class=\"tbl kv prem-div\"><tbody><tr><th scope=\"row\">Open 1&ndash;5</th><td>Entry level. Win your division&rsquo;s playoff bracket to be promoted next Stage.</td></tr><tr><th scope=\"row\">Intermediate 1&ndash;5</th><td>Promotion by winning the playoff bracket.</td></tr><tr><th scope=\"row\">Advanced 1&ndash;5</th><td>Promotion by winning the playoff bracket.</td></tr><tr><th scope=\"row\">Elite 1&ndash;5</th><td>Highest regular division. Promotion by winning the playoff bracket.</td></tr><tr><th scope=\"row\">Contender</th><td>Special division with its own rules; part of the path to Challengers League.</td></tr><tr><th scope=\"row\">Invite</th><td>Top of Premier; the last step before Challengers League.</td></tr></tbody></table></div><div class=\"note\">A new team gets a provisional division from the Competitive MMR of its top five players; it locks in after the first match of a Stage. Teams are not demoted for results, but roster or skill changes can place them lower next Stage.</div><h2 class=\"subhead\">Zones <small>Americas first</small></h2><div class=\"rankbox\"><table class=\"tbl kv prem-zone\"><tbody><tr><th scope=\"row\">Americas: North America</th><td>US East, US Central and US West zones, named after Riot&rsquo;s North American server areas. Some zones have more than one server pod (for example Central vs. Texas); you&rsquo;re recommended the pods with the lowest latency.</td></tr><tr><th scope=\"row\">Americas: Latin America and Brazil</th><td>Their own zones.</td></tr><tr><th scope=\"row\">EMEA</th><td>Europe, the Middle East and Africa zones.</td></tr><tr><th scope=\"row\">Pacific</th><td>Asia-Pacific zones.</td></tr></tbody></table></div><div class=\"note\">The team owner picks a zone when enrolling each Stage. Weekly matches are usually around 7&ndash;9 pm local time for the zone. The exact zone list is shown in the game at enrollment and can change between Stages.</div><h2 class=\"subhead\">Premier Score and standings</h2><div class=\"rankbox\"><table class=\"tbl kv\"><tbody><tr><th scope=\"row\">Premier Score</th><td>100 points for a weekly match win, 25 for a loss; tournament matches give no points. In Open through Elite, the score decides who qualifies for playoffs.</td></tr><tr><th scope=\"row\">Ties</th><td>Playoff result first, then Premier Score, then total matches played, then round differential.</td></tr><tr><th scope=\"row\">Where standings live</th><td>Only in the VALORANT game client: <b>Premier &rsaquo; Standings</b>. You can switch zones and divisions there with the drop-down menus.</td></tr></tbody></table></div><div class=\"empty\">Esports Scoreboard doesn&rsquo;t show Premier standings or results: Riot doesn&rsquo;t publish them through a public data feed, and we don&rsquo;t copy them from other sites. Check your Team Hub in the game for live standings.</div><h2 class=\"subhead\">Official Riot pages</h2>" +
       '<ul class="prem-links">' + PREMIER_LINKS.map(function (l) { return "<li>" + ext(l[0], l[1].replace(/&amp;/g, "&")) + "</li>"; }).join("") + "</ul>" +
       '<div class="note">Summary of Riot&rsquo;s public Premier pages as of Nov 13, 2026; Riot can change the rules each Stage. Not affiliated with Riot Games.</div>';
@@ -2474,7 +2479,7 @@
             '</td><td class="n">' + num(p.kd).toFixed(2) + '</td><td class="n hide-sm">' + num(p.adr).toFixed(1) + "</td></tr>";
         }).join("") + '</tbody></table></div><div class="note">Best five by vlr.gg rating (min. 40 rounds) &middot; <a href="#valorant/players">all top players</a> &middot; ' + ext(String(e.url || "").replace(/\/event\/(\d+)\/.*/, "/event/stats/$1"), "event stats on vlr.gg") + "</div>";
     }
-    return gameHead("valorant", section, "Valorant :: Challengers / Game Changers", picker) + srcLine("valorant") + valOffNote() +
+    return gameHead("valorant", section, section === "results" ? "Valorant Results & Scores" : section === "players" ? "Valorant Top Players :: Challengers" : "Valorant Challengers & Game Changers", picker) + srcLine("valorant") + valOffNote() +
       '<h2 class="subhead">' + esc(title) + "</h2>" + body;
   }
 
@@ -2948,6 +2953,8 @@
     var spec = cr.length ? cr.reverse().join(" :: ") : h1 ? h1.textContent : TITLES[r.top] || "";
     spec = spec.replace(/\s*::\s*Esports Scoreboard$/, "");
     document.title = r.top === "home" ? "Esports Scoreboard :: Esports League Tracker" : (spec ? spec + " :: " : "") + "Esports Scoreboard";
+    // Dec 16 SEO pass: on first load of a real path page (no hash navigation yet) keep the page's own search title
+    if (SEO_TITLE0 && !location.hash && (PATH_ROUTE || r.top === "home")) document.title = SEO_TITLE0;
     try { var lb = liveLabel(todayRows()); if (lb) document.title = "(" + lb.replace(/LIVE/g, "live") + ") " + document.title; } catch (e) {}
     var navTop = r.top === "search" ? "" : (r.top === "player" || r.top === "match" || r.top === "team") && r.parts[0] !== "val" ? "cs2" : r.top === "team" || r.top === "player" || r.top === "match" ? "valorant" : r.top;
     $$("[data-nav]").forEach(function (a) { var on = a.dataset.nav === navTop; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
