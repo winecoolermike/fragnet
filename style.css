@@ -987,3 +987,13 @@ a.pc:hover{background:#f4f8fb}
 [data-theme=night] .cm-meta b{color:var(--text)}
 [data-theme=night] .cm-msg{color:#e0a28f}
 .cm-only{display:none}.cm-on .cm-only{display:inline}
+/* more-stats v2 (Dec 2026): 12 extra columns scroll sideways inside the box on wide screens */
+@media (min-width:601px){html[data-d].rt-cs2 .rankbox.cs-more-wrap:has(> table.tbl:not(.res)),.rankbox.cs-more-wrap{overflow-x:auto;max-width:100%}}
+.tbl.cs-more2 th,.tbl.cs-more2 td{white-space:nowrap}
+.sm-only{display:none}
+@media (max-width:600px){.sm-only{display:inline}.tbl .hide-sm{display:none}}
+/* the sideways-scrolling box becomes the sticky ancestor: keep this table's header in place */
+.cs-more-wrap table.cs-more2 thead th{position:static!important}
+/* sort chips: never break a label mid-word */
+.segs2 a,.segs2 .seg a{white-space:nowrap}
+.segs2 .seg{flex-wrap:wrap;row-gap:4px;max-width:100%}

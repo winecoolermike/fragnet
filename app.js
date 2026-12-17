@@ -281,7 +281,7 @@
     document.head.appendChild(sc);
   }
   /* ----- lazy pstats-<region>.js (v5.21): extra CS2 season stats per player and division (clutches, entries, utility, flashes, multi-kills) ----- */
-  var PS_ST = {}, PSC = {}, PS_MINA = { clutch: 5, entry: 8 };   // rate stats need a minimum sample: 5 clutch attempts, 8 entry duels, MINR() rounds
+  var PS_ST = {}, PSC = {}, PS_MINA = { clutch: 5, entry: 8, flash: 20, util: 20 };   // rate stats need a minimum sample: 5 clutch attempts, 8 entry duels, MINR() rounds
   function psRerender() { if (/^#(player\/cs2|cs2\/players)/.test(curHash())) { KEEP_SCROLL = true; route(); } }
   function loadPS(region) {
     if (!region || (window.ESB_PS && window.ESB_PS[region])) { if (region) PS_ST[region] = "ok"; return; }
@@ -309,6 +309,9 @@
     if (!r || !num(r.rnd) || (num(p.rounds) && r.rnd < 0.9 * num(p.rounds))) return null;
     var ca = r.c1a + r.c2a, cw = r.c1w + r.c2w, enough = r.rnd >= MINR();
     return { rnd: r.rnd, cw: cw, ca: ca, cp: ca >= PS_MINA.clutch ? cw / ca * 100 : -1, ek: r.ew, ec: r.ec, ep: r.ec >= PS_MINA.entry ? r.ew / r.ec * 100 : -1,
+      apr: enough && r.ast != null ? r.ast / r.rnd : -1, fsp: r.fc >= PS_MINA.flash ? r.fs / r.fc * 100 : -1, mpm: enough && r.mp && r.mvp != null ? r.mvp / r.mp : -1,
+      mk: enough && r.k2 != null ? (r.k2 + r.k3 + r.k4 + r.k5) / r.rnd * 100 : -1, usp: r.uc >= PS_MINA.util ? r.us / r.uc * 100 : -1, pkr: enough && r.pk != null ? r.pk / r.rnd : -1,
+      fc: r.fc, uc: r.uc,
       ud: r.ud, udr: enough ? r.ud / r.rnd : -1, ef: r.ef, efr: enough ? r.ef / r.rnd : -1, k3: r.k3 + r.k4 + r.k5, sn: r.sn, mp: r.mp };
   }
   function rowsOf(cols, rows) { return (rows || []).map(function (r) { var o = {}; cols.forEach(function (c, i) { o[c] = r[i]; }); return o; }); }
@@ -887,10 +890,13 @@
       "<h3>Upset of the week</h3><p>" + esc((spotX() && spotX().upset_rule) || "An upset is a team outside the top 5 beating a top-5 team, using the division table built from results tracked here before that match (3 points per win, ties share a rank). Both teams must have played at least 3 matches; forfeits and 13:0 results without FACEIT match stats never count.") + "</p></div>";
   }
   var CS_SORTS = [["esbr", "Rating"], ["kd", "K/D"], ["adr", "ADR"], ["hs", "HS%"], ["kills", "Kills"], ["rounds", "Rounds"], ["matches", "Matches"]];
-  var CS_SORTS_MORE = [["esbr", "Rating"], ["xcw", "Clutches won"], ["xek", "Entry kills"], ["xep", "Entry win %"], ["xudr", "Utility dmg/R"], ["xefr", "Flashed/R"], ["xk3", "3K+ rounds"]];
+  var CS_SORTS_MORE = [["esbr", "Rating"], ["xcw", "Clutches won"], ["xek", "Entry kills"], ["xep", "Entry win %"], ["xudr", "Utility dmg/R"], ["xefr", "Flashed/R"], ["xk3", "3K+ rounds"],
+    ["xapr", "Assists/R"], ["xfsp", "Flash success %"], ["xmpm", "MVPs/match"], ["xmk", "Multi-kill/100R"], ["xusp", "Utility success %"], ["xpkr", "Pistol K/R"]];
   var CS_SORTS_ALL = CS_SORTS.concat(CS_SORTS_MORE.slice(1));
   function psNote() { return "Clutches: rounds where the player was the last one alive on their team against one or two opponents (1v1 and 1v2; bigger clutches are not counted), won / attempted. " +
     "Entry: the player's first duel of a round, kills and win %. Utility dmg/R: grenade damage per round. Flashed/R: enemies flashed per round. 3K+: rounds with three or more kills. " +
+    "Assists/R: assists per round. Flash success %: share of flashes thrown that blinded an enemy. MVPs/match: round MVPs per match. " +
+    "Multi-kill/100R: rounds with two or more kills, per 100 rounds. Utility success %: share of damage/utility grenades that did damage or got a kill. Pistol K/R: pistol kills per round. " +
     "Rates need at least " + MINR() + " rounds (entry win %: " + PS_MINA.entry + " entry duels, clutch %: " + PS_MINA.clutch + " attempts); smaller samples show a dash."; }
   function dash(t) { return '<span class="dim"' + (t ? ' title="' + esc(t) + '"' : "") + ">&ndash;</span>"; }
   function csBoard(parts) {
@@ -921,6 +927,7 @@
     if (o.more) all.forEach(function (p) {   // extra stats (-1 = not enough sample / not archived: sorted last, shown as a dash)
       var x = psOf(p); p.xps = x;
       p.xcw = x ? x.cw : -1; p.xek = x ? x.ek : -1; p.xep = x ? x.ep : -1; p.xudr = x ? x.udr : -1; p.xefr = x ? x.efr : -1; p.xk3 = x ? x.k3 : -1;
+      p.xapr = x ? x.apr : -1; p.xfsp = x ? x.fsp : -1; p.xmpm = x ? x.mpm : -1; p.xmk = x ? x.mk : -1; p.xusp = x ? x.usp : -1; p.xpkr = x ? x.pkr : -1;
     });
     if (o.sort === "esbr" && CFG.rank && !rankX()) return '<div class="segs">' + dsegs + '</div><div class="empty loading">Loading ratings&hellip;</div>';
     var list = boardSort(all.filter(function (p) { return num(p.rounds) >= o.min && num(p.rounds) > 0; }), o.sort === "esbr" && !CFG.rank ? "kd" : o.sort, o.more ? ["esbr", "xcw", "rounds"] : ["kd", "adr", "rounds"]);
@@ -932,18 +939,31 @@
       (moreFail ? " More stats could not be loaded right now." : "") + (TX_STATE === "fail" ? " Only the top players could be loaded right now." : "") + "</div>";
     if (!list.length) return '<div class="segs">' + dsegs + '</div><div class="empty">No ' + esc(dn) + " player has " + o.min + " rounds yet.</div>" + note;
     if (o.more) return boardFrame(base, o, defs, CS_SORTS_MORE, list.length, function (from, n) {
-      var hs = function (k, c) { return "n" + (o.sort === k ? "" : " " + c); };   // the sorted column always shows, also on a phone
-      var xs = ["xek", "xefr", "xk3"].indexOf(o.sort) >= 0 ? " hide-sm" : "";      // sorted by a column hidden on phones: it takes the place of Entry % and Util/R
+      // phone: only #, Player, Rating and the sorted column (every other stat column is hide-sm unless it is the sort)
+      var hs = function (k) { return "n" + (o.sort === k ? "" : " hide-sm"); };
       var f1 = function (v, d) { return v < 0 ? dash("not enough games yet") : v.toFixed(d); };
-      return '<div class="rankbox"><table class="tbl board cs-board cs-more"><thead><tr><th class="first c">#</th><th>Player</th><th class="hide-sm">Team</th>' +
-        th("esbr", "Rating", "n", "ESB Rating 1.0 (division average = 1.00)") + th("xcw", "Clutch", hs("xcw", ""), "clutches (1v1/1v2) won / attempted") + th("xek", "Entry K", hs("xek", "hide-sm"), "entry kills: first duels of a round won") +
-        th("xep", "Entry %", hs("xep", "") + xs, "entry win %: share of first duels won") + th("xudr", "Util/R", hs("xudr", "") + xs, "utility (grenade) damage per round") + th("xefr", "Flash/R", hs("xefr", "hide-sm"), "enemies flashed per round") + th("xk3", "3K+", hs("xk3", "hide-sm"), "rounds with three or more kills") +
+      var pc = function (v, why) { return v < 0 ? dash(why) : Math.round(v) + "%"; };
+      var cols = [
+        ["xcw", "Clutch", "clutches (1v1/1v2) won / attempted", function (x) { return x.cw + '<span class="dim"> / ' + x.ca + "</span>"; }],
+        ["xek", "Entry K", "entry kills: first duels of a round won", function (x) { return x.ek; }],
+        ["xep", "Entry %", "entry win %: share of first duels won", function (x) { return pc(x.ep, "fewer than " + PS_MINA.entry + " entry duels"); }],
+        ["xudr", "Util/R", "utility (grenade) damage per round", function (x) { return f1(x.udr, 1); }],
+        ["xefr", "Flash/R", "enemies flashed per round", function (x) { return f1(x.efr, 2); }],
+        ["xk3", "3K+", "rounds with three or more kills", function (x) { return x.k3; }],
+        ["xapr", "Assists/R", "assists per round", function (x) { return f1(x.apr, 2); }],
+        ["xfsp", "Flash %", "flash success %: share of flashes thrown that blinded an enemy", function (x) { return pc(x.fsp, "fewer than " + PS_MINA.flash + " flashes thrown"); }],
+        ["xmpm", "MVPs/M", "round MVPs per match", function (x) { return f1(x.mpm, 1); }],
+        ["xmk", "MK/100R", "multi-kill rounds (two or more kills) per 100 rounds", function (x) { return f1(x.mk, 1); }],
+        ["xusp", "Util %", "utility success %: share of utility grenades that did damage or got a kill", function (x) { return pc(x.usp, "fewer than " + PS_MINA.util + " utility grenades thrown"); }],
+        ["xpkr", "Pistol K/R", "pistol kills per round", function (x) { return f1(x.pkr, 2); }]
+      ];
+      return '<div class="rankbox cs-more-wrap"><table class="tbl board cs-board cs-more cs-more2"><thead><tr><th class="first c">#</th><th>Player</th><th class="hide-sm">Team</th>' +
+        th("esbr", "Rating", "n", "ESB Rating 1.0 (division average = 1.00)") +
+        cols.map(function (c) { return th(c[0], c[1], hs(c[0]), c[2]); }).join("") +
         "</tr></thead><tbody>" + list.slice(from, from + n).map(function (p, i) {
           var r = from + i + 1, tn = p.team || tName[p.team_id], x = p.xps;
           return '<tr class="' + medal(r) + '" data-k="' + esc("csp:" + p.nick) + '">' + rk(r) + '<td class="team">' + ilink(playerHash(p.nick), p.nick) + '</td><td class="hide-sm">' + (tn ? (p.team_id ? ilink("team/cs2/" + encodeURIComponent(p.team_id), tn) : esc(tn)) : '<span class="dim nt">No team</span>') +
-            '</td><td class="n">' + rtChip(p) + '</td><td class="' + hs("xcw", "") + '">' + (x ? x.cw + '<span class="dim"> / ' + x.ca + "</span>" : dash()) + '</td><td class="' + hs("xek", "hide-sm") + '">' + (x ? x.ek : dash()) +
-            '</td><td class="' + hs("xep", "") + xs + '">' + (x ? (x.ep < 0 ? dash("fewer than " + PS_MINA.entry + " entry duels") : Math.round(x.ep) + "%") : dash()) + '</td><td class="' + hs("xudr", "") + xs + '">' + (x ? f1(x.udr, 1) : dash()) +
-            '</td><td class="' + hs("xefr", "hide-sm") + '">' + (x ? f1(x.efr, 2) : dash()) + '</td><td class="' + hs("xk3", "hide-sm") + '">' + (x ? x.k3 : dash()) + "</td></tr>";
+            '</td><td class="n">' + rtChip(p) + '</td>' + cols.map(function (c) { return '<td class="' + hs(c[0]) + '">' + (x ? c[3](x) : dash()) + "</td>"; }).join("") + "</tr>";
         }).join("") + "</tbody></table></div>";
     }, dsegs) + note;
     return boardFrame(base, o, defs, CS_SORTS, list.length, function (from, n) {
@@ -2581,12 +2601,18 @@
     if (PS_ST[p.region] === "loading") return h + '<div class="empty loading">Loading more stats&hellip;</div>';
     var x = psOf(p);
     if (!x) return h + '<div class="empty">' + (PS_ST[p.region] === "fail" ? "More stats could not be loaded right now." : "Not available yet: not all of this player&rsquo;s matches are covered, or no match with full stats has been played.") + "</div>";
-    var pct = function (v, why) { return v < 0 ? dash(why) : Math.round(v) + "%"; }, per100 = function (v) { return x.rnd ? (v / x.rnd * 100).toFixed(1) : "&ndash;"; };
+    var pct = function (v, why) { return v < 0 ? dash(why) : Math.round(v) + "%"; }, f2 = function (v) { return v < 0 ? dash("fewer than " + MINR() + " rounds") : v.toFixed(2); }, per100 = function (v) { return x.rnd ? (v / x.rnd * 100).toFixed(1) : "&ndash;"; };
     return h + '<div class="rankbox"><table class="tbl pstats"><thead><tr><th class="first n" title="clutches (1v1 and 1v2) won / attempted">Clutches</th><th class="n" title="share of clutches won">Clutch %</th>' +
       '<th class="n" title="first duels of a round won / taken">Entry</th><th class="n" title="share of first duels won">Entry win %</th>' +
       '<th class="n hide-sm" title="grenade damage per round">Util dmg/R</th><th class="n hide-sm" title="enemies flashed in total">Flashed</th><th class="n hide-sm" title="rounds with three or more kills">3K+ rounds</th><th class="n hide-sm" title="kills with a sniper rifle">Sniper kills</th></tr></thead><tbody><tr>' +
       '<td class="n">' + x.cw + '<span class="dim"> / ' + x.ca + '</span></td><td class="n">' + pct(x.cp, "fewer than " + PS_MINA.clutch + " clutch attempts") + '</td><td class="n">' + x.ek + '<span class="dim"> / ' + x.ec + '</span></td><td class="n">' + pct(x.ep, "fewer than " + PS_MINA.entry + " entry duels") +
       '</td><td class="n hide-sm">' + (x.udr < 0 ? dash("fewer than " + MINR() + " rounds") : x.udr.toFixed(1)) + '</td><td class="n hide-sm">' + x.ef + '</td><td class="n hide-sm">' + x.k3 + '</td><td class="n hide-sm">' + x.sn + "</td></tr></tbody></table></div>" +
+      '<div class="rankbox"><table class="tbl pstats pstats2"><thead><tr><th class="first n" title="assists per round">Assists/R</th><th class="n" title="flash success %: share of flashes thrown that blinded an enemy">Flash success %</th>' +
+      '<th class="n" title="round MVPs per match">MVPs/match</th><th class="n" title="rounds with two or more kills, per 100 rounds"><span class="hide-sm">Multi-kill/100R</span><span class="sm-only">MK/100R</span></th>' +
+      '<th class="n hide-sm" title="utility success %: share of utility grenades that did damage or got a kill">Utility success %</th><th class="n hide-sm" title="pistol kills per round">Pistol K/R</th></tr></thead><tbody><tr>' +
+      '<td class="n">' + f2(x.apr) + '</td><td class="n">' + pct(x.fsp, "fewer than " + PS_MINA.flash + " flashes thrown") + '</td><td class="n">' + (x.mpm < 0 ? dash("fewer than " + MINR() + " rounds") : x.mpm.toFixed(1)) +
+      '</td><td class="n">' + (x.mk < 0 ? dash("fewer than " + MINR() + " rounds") : x.mk.toFixed(1)) + '</td><td class="n hide-sm">' + pct(x.usp, "fewer than " + PS_MINA.util + " utility grenades thrown") +
+      '</td><td class="n hide-sm">' + f2(x.pkr) + "</td></tr></tbody></table></div>" +
       '<div class="note">' + esc(psNote()) + " Based on " + x.mp + " matches (" + x.rnd + " rounds). Utility damage per round: " + (x.udr < 0 ? "&ndash;" : x.udr.toFixed(1)) + " &middot; enemies flashed: " + x.ef + " &middot; 3K+ rounds: " + x.k3 + " (" + per100(x.k3) + " per 100 rounds) &middot; sniper kills: " + x.sn + ".</div>";
   }
   function vPlayerCS(nick) {

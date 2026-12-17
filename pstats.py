@@ -15,6 +15,7 @@ Definitions (FACEIT's own per-match fields):
   entry kills = Entry Wins, entry attempts = Entry Count (first duel of the round)
   utility damage = Utility Damage, enemies flashed = Enemies Flashed
   triple+ = Triple + Quadro + Penta kills (rounds with 3, 4 or 5 kills)
+  v2 columns: assists, MVPs, double kills, flashes thrown / successful flashes, utility thrown / successful utility, pistol kills
 
 build(dist) writes the browser files pstats-na.js / pstats-eu.js (lazy, one per region); the app loads the region it needs.
 """
@@ -25,14 +26,17 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, "data")
-VERSION = 1
+VERSION = 2   # v2 (Dec 2026): adds assists, MVPs, double kills, flash/utility counts, pistol kills; a v1 archive is rebuilt
 SAVE_EVERY_H = 3
 # value columns after the nick (browser file rows: [nick, ...these...])
-COLS = ["mp", "rnd", "c1a", "c1w", "c2a", "c2w", "ck", "ec", "ew", "ud", "ef", "k3", "k4", "k5", "sn", "t"]
+COLS = ["mp", "rnd", "c1a", "c1w", "c2a", "c2w", "ck", "ec", "ew", "ud", "ef", "k3", "k4", "k5", "sn", "t",
+        "ast", "mvp", "k2", "fc", "fs", "uc", "us", "pk"]
 FIELDS = {   # col -> FACEIT player_stats key
     "c1a": "1v1Count", "c1w": "1v1Wins", "c2a": "1v2Count", "c2w": "1v2Wins", "ck": "Clutch Kills",
     "ec": "Entry Count", "ew": "Entry Wins", "ud": "Utility Damage", "ef": "Enemies Flashed",
-    "k3": "Triple Kills", "k4": "Quadro Kills", "k5": "Penta Kills", "sn": "Sniper Kills"}
+    "k3": "Triple Kills", "k4": "Quadro Kills", "k5": "Penta Kills", "sn": "Sniper Kills",
+    "ast": "Assists", "mvp": "MVPs", "k2": "Double Kills", "fc": "Flash Count", "fs": "Flash Successes",
+    "uc": "Utility Count", "us": "Utility Successes", "pk": "Pistol Kills"}
 MISS_RETRY_DAYS = 3
 
 
@@ -52,7 +56,9 @@ def load(season=None, path=None):
         with open(path, encoding="utf-8") as fh:
             a = json.load(fh)
         if a.get("v") != VERSION or (season and (a.get("season") or {}).get("id") not in (None, season.get("id"))):
-            return empty(season)
+            a = empty(season)
+            a["_done"] = set()
+            return a
         a["_done"] = set(a.get("done") or [])
         return a
     except (OSError, ValueError, TypeError):

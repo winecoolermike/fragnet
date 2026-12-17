@@ -626,6 +626,7 @@ def data_api(path, **params):
     if not FACEIT_API_KEY:
         raise DataApiError("no FACEIT_API_KEY")
     url = f"{FACEIT_DATA_API}{path}"
+    DATA_API_CALLS[0] += 1
     r = get(url, params=params or None,
             headers={"Authorization": "Bearer " + FACEIT_API_KEY, "Accept": "application/json"})
     if r.status_code in (401, 403):
@@ -863,6 +864,8 @@ def fetch_matches(out, prev, conf_champs, season_page, same_season):
             m["rt"] = now_iso()
             try:
                 st = data_api(f"/matches/{quote(m['id'], safe='')}/stats")
+                if st:
+                    RAW_MATCH_STATS[m["id"]] = st   # reused by update_pstats (no second call)
                 maps = orient(parse_stats(st), m["t1"]["id"]) if st else []
             except Exception as e:
                 serr.append("retry: " + short_err(e))
@@ -889,6 +892,8 @@ def fetch_matches(out, prev, conf_champs, season_page, same_season):
         nstats += 1
         try:
             st = data_api(f"/matches/{quote(m['id'], safe='')}/stats")
+            if st:
+                RAW_MATCH_STATS[m["id"]] = st   # reused by update_pstats (no second call)
         except DataApiError as e:
             serr.append(str(e))
             if "429" in str(e) or "401" in str(e) or "403" in str(e):
@@ -997,6 +1002,8 @@ def update_history(out, fin, matches, conf_champs):
 
 # Dec 2026: extra CS2 player stats (pstats.py): clutches, entry duels, utility damage, flashes, multi-kills, summed per player
 # and division from /matches/{id}/stats. Each finished match is added once (committed archive), a few requests per run.
+DATA_API_CALLS = [0]   # Data API requests made this run (shared with update_pstats)
+RAW_MATCH_STATS = {}   # match id -> /matches/{id}/stats JSON downloaded earlier in this run (scoreboards)
 PSTATS_MAX_REQ = int(os.environ.get("ESB_PSTATS_MAX_REQ", 60))   # per run; the season backfill (tools/backfill_pstats.py) does the bulk
 
 
@@ -1013,12 +1020,32 @@ def update_pstats(out, fin, matches):
         history.merge(h, [m for k in fin for m in fin[k]])
         rows = history.to_matches(h)
         a = pstats.load(season, path)
-        added, used, err = pstats.catch_up(a, rows, lambda mid: data_api(f"/matches/{quote(mid, safe='')}/stats"), PSTATS_MAX_REQ)
+        # Matches whose stats were downloaded above for the scoreboards are added for free. Others cost one call each, at most
+        # PSTATS_MAX_REQ per run, and all Data API calls of the run together stay under DATA_API_MAX_REQ.
+        added = used = free = 0
+        err = None
+        paid_max = max(0, min(PSTATS_MAX_REQ, DATA_API_MAX_REQ - DATA_API_CALLS[0]))
+        for r in pstats.pending(a, rows):
+            mid = r["id"]
+            if mid in RAW_MATCH_STATS:
+                st = RAW_MATCH_STATS[mid]
+                free += 1
+            else:
+                if used >= paid_max:
+                    continue
+                used += 1
+                try:
+                    st = data_api(f"/matches/{quote(mid, safe='')}/stats")
+                except Exception as e:   # rate limit / auth / network: stop, keep what we have
+                    err = str(e)[:80]
+                    break
+            if pstats.add(a, mid, r["region"], r["division"], st, r.get("t")):
+                added += 1
         left = len(pstats.pending(a, rows))
         # write when something was added and the file is pstats.SAVE_EVERY_H (3 h) old, or while the catch-up is still running
         wrote = pstats.save(a, path, force=bool(added and left), now=None) if added else False
         want, have = pstats.coverage(a, rows)
-        print(f"[pstats] {have}/{want} matches in the player-stats archive (+{added} this run, {used} request(s), {left} pending); "
+        print(f"[pstats] {have}/{want} matches in the player-stats archive (+{added} this run, {used} request(s), {free} reused, {left} pending); "
               f"file {'written' if wrote else 'unchanged'}" + (f"; stopped: {err}" if err else ""))
         return {"added": added, "requests": used, "pending": left}
     except Exception as e:   # never break the data refresh over the extra stats
